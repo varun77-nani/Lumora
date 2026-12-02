@@ -1,3 +1,4 @@
+<!-- <<<<<<< HEAD
 # Lumora
 
 Lumora is a role-based internship management platform for students, companies,
@@ -102,3 +103,6 @@ This is not a production-complete platform. In particular:
 
 Do not treat a feature as complete solely because it appears in the blueprint;
 verify its implementation and tests before relying on it.
+=======
+# Lumora
+>>>>>>> 32754809245bd8f4095f181e610022f9a03ddcae -->
