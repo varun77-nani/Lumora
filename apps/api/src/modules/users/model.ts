@@ -1,0 +1,40 @@
+import { model, Schema, type Document } from "mongoose";
+import { roles, type Role } from "@lumora/shared-types";
+
+export interface UserDocument extends Document {
+  name: string;
+  email: string;
+  passwordHash: string;
+  role: Role;
+  isVerified: boolean;
+  status: "active" | "suspended";
+  refreshTokenVersion: number;
+}
+
+const userSchema = new Schema<UserDocument>(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    passwordHash: { type: String, required: true, select: false },
+    role: { type: String, enum: roles, required: true, index: true },
+    isVerified: { type: Boolean, default: false },
+    status: { type: String, enum: ["active", "suspended"], default: "active" },
+    refreshTokenVersion: { type: Number, default: 0, select: false },
+  },
+  { timestamps: true },
+);
+
+userSchema.index({ role:  1, status: 1 });
+userSchema.set("toJSON", {
+  transform: (_doc, ret) => {
+    const {
+      passwordHash: _passwordHash,
+      refreshTokenVersion: _refreshTokenVersion,
+      __v: _version,
+      ...safeUser
+    } = ret;
+    return safeUser;
+  },
+});
+
+export const User = model<UserDocument>("User", userSchema);

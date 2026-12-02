@@ -1,0 +1,412 @@
+import { useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "../lib/api";
+import { useAppSelector } from "../app/hooks";
+
+interface Internship {
+  _id: string;
+  title: string;
+  domain: string;
+  status: string;
+  deadline: string;
+}
+
+interface CompanyApplication {
+  _id: string;
+  status: string;
+  studentId: { name: string; email: string };
+  resumeSnapshotDocumentId?: { _id: string; type: string; originalName: string };
+  createdAt: string;
+}
+
+interface CompanyProfile {
+  companyName: string;
+  website?: string;
+  industry?: string;
+  location?: string;
+  description?: string;
+}
+
+interface CompanyAllocation {
+  _id: string;
+  status: string;
+  studentId: { name: string; email: string };
+  internshipId: { title: string };
+  mentorId?: { _id: string; name: string };
+}
+
+interface CompanyMentor {
+  userId: { _id: string; name: string; email: string };
+}
+
+export function CompanyProfilePage() {
+  const queryClient = useQueryClient();
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const profile = useQuery({
+    queryKey: ["company-profile"],
+    queryFn: () => apiRequest<CompanyProfile>("/companies/me"),
+  });
+  const save = useMutation({
+    mutationFn: (body: Partial<CompanyProfile>) => apiRequest<CompanyProfile>("/companies/me", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+    onSuccess: async () => {
+      setMessage("Company profile saved.");
+      await queryClient.invalidateQueries({ queryKey: ["company-profile"] });
+    },
+    onError: (reason) => setError(reason instanceof Error ? reason.message : "Could not save company profile."),
+  });
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setError("");
+    setMessage("");
+    save.mutate({
+      companyName: String(form.get("companyName") ?? ""),
+      website: String(form.get("website") ?? "") || undefined,
+      industry: String(form.get("industry") ?? "") || undefined,
+      location: String(form.get("location") ?? "") || undefined,
+      description: String(form.get("description") ?? "") || undefined,
+    });
+  }
+
+  return (
+    <section className="page-section">
+      <p className="eyebrow">COMPANY PROFILE</p>
+      <h1>Your company</h1>
+      {profile.isLoading && <p>Loading company profile…</p>}
+      {profile.isError && <p className="error-message">Could not load company profile.</p>}
+      {profile.data && (
+        <form className="surface-card form profile-form" onSubmit={submit}>
+          <label>Company name<input name="companyName" defaultValue={profile.data.companyName} minLength={2} maxLength={160} required /></label>
+          <label>Website<input name="website" type="url" defaultValue={profile.data.website} /></label>
+          <label>Industry<input name="industry" defaultValue={profile.data.industry} maxLength={120} /></label>
+          <label>Location<input name="location" defaultValue={profile.data.location} maxLength={160} /></label>
+          <label>Description<textarea name="description" defaultValue={profile.data.description} maxLength={5000} rows={5} /></label>
+          {error && <p className="error-message" role="alert">{error}</p>}
+          {message && <p className="success-message" role="status">{message}</p>}
+          <button className="button button-primary" disabled={save.isPending}>Save profile</button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+export function CompanyDashboard() {
+  const { user } = useAppSelector((state) => state.auth);
+  const internships = useQuery({
+    queryKey: ["company-internships"],
+    queryFn: () => apiRequest<Internship[]>("/internships/mine"),
+  });
+  return (
+    <section className="page-section">
+      <p className="eyebrow">COMPANY DASHBOARD</p>
+      <h1>Welcome, {user?.name}</h1>
+      <p className="muted">Manage internship listings and review applicants.</p>
+      <div className="metric-grid">
+        <article className="surface-card metric"><span className="muted">Your internships</span><strong>{internships.data?.length ?? "—"}</strong></article>
+        <article className="surface-card metric"><span className="muted">Open listings</span><strong>{internships.data?.filter((item) => item.status === "published").length ?? "—"}</strong></article>
+      </div>
+      {internships.isError && <p className="error-message">Could not load company listings.</p>}
+    </section>
+  );
+}
+
+export function CompanyInternshipsPage() {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const internships = useQuery({
+    queryKey: ["company-internships"],
+    queryFn: () => apiRequest<Internship[]>("/internships/mine"),
+  });
+  const createInternship = useMutation({
+    mutationFn: (body: Record<string, unknown>) => apiRequest<Internship>("/internships", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+    onSuccess: async () => {
+      setMessage("Internship saved as a draft. Publish it when ready.");
+      await queryClient.invalidateQueries({ queryKey: ["company-internships"] });
+    },
+    onError: (reason) => setError(reason instanceof Error ? reason.message : "Could not create listing."),
+  });
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setError("");
+    setMessage("");
+    createInternship.mutate({
+      title: form.get("title"),
+      domain: form.get("domain"),
+      description: form.get("description"),
+      location: form.get("location") || undefined,
+      mode: form.get("mode"),
+      deadline: form.get("deadline"),
+      requiredSkills: String(form.get("requiredSkills") ?? "")
+        .split(",").map((skill) => skill.trim()).filter(Boolean),
+    });
+    event.currentTarget.reset();
+  }
+
+  async function publish(id: string) {
+    setError("");
+    setMessage("");
+    try {
+      await apiRequest(`/internships/${id}/publish`, { method: "PATCH" });
+      setMessage("Internship published.");
+      await queryClient.invalidateQueries({ queryKey: ["company-internships"] });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not publish listing.");
+    }
+  }
+
+  return (
+    <section className="page-section">
+      <p className="eyebrow">HIRING</p>
+      <h1>Your internships</h1>
+      <div className="two-column">
+        <form className="surface-card form" onSubmit={submit}>
+          <h2>Create a listing</h2>
+          <label>Role title<input name="title" minLength={3} maxLength={200} required /></label>
+          <label>Domain<input name="domain" minLength={2} maxLength={120} required /></label>
+          <label>Description<textarea name="description" minLength={20} maxLength={10000} rows={5} required /></label>
+          <label>Location<input name="location" maxLength={160} /></label>
+          <label>Work mode
+            <select name="mode" defaultValue="remote">
+              <option value="remote">Remote</option><option value="onsite">On-site</option><option value="hybrid">Hybrid</option>
+            </select>
+          </label>
+          <label>Required skills, comma-separated<input name="requiredSkills" /></label>
+          <label>Application deadline<input name="deadline" type="date" min={new Date().toISOString().slice(0, 10)} required /></label>
+          {error && <p className="error-message" role="alert">{error}</p>}
+          {message && <p className="success-message" role="status">{message}</p>}
+          <button className="button button-primary" disabled={createInternship.isPending}>
+            {createInternship.isPending ? "Saving…" : "Save draft"}
+          </button>
+        </form>
+        <div className="card-list">
+          {internships.isLoading && <p>Loading listings…</p>}
+          {internships.isError && <p className="error-message">Could not load listings.</p>}
+          {internships.data?.map((internship) => (
+            <article className="surface-card" key={internship._id}>
+              <p className="eyebrow">{internship.domain} · {internship.status}</p>
+              <h2>{internship.title}</h2>
+              <p className="muted">Deadline {new Date(internship.deadline).toLocaleDateString()}</p>
+              {internship.status === "draft" && (
+                <button className="button button-secondary" onClick={() => void publish(internship._id)}>Publish</button>
+              )}
+            </article>
+          ))}
+          {!internships.isLoading && internships.data?.length === 0 && <p className="empty-state">No listings yet.</p>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function CompanyApplicationsPage() {
+  const [internshipId, setInternshipId] = useState("");
+  const [error, setError] = useState("");
+  const queryClient = useQueryClient();
+  const internships = useQuery({
+    queryKey: ["company-internships"],
+    queryFn: () => apiRequest<Internship[]>("/internships/mine"),
+  });
+  const applications = useQuery({
+    queryKey: ["company-applications", internshipId],
+    enabled: Boolean(internshipId),
+    queryFn: () => apiRequest<CompanyApplication[]>(`/applications/internship/${internshipId}`),
+  });
+
+  async function changeStatus(applicationId: string, status: string) {
+    setError("");
+    try {
+      await apiRequest(`/applications/${applicationId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ internshipId, status }),
+      });
+      await queryClient.invalidateQueries({ queryKey: ["company-applications", internshipId] });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not update application.");
+    }
+  }
+
+  async function allocate(applicationId: string) {
+    setError("");
+    try {
+      await apiRequest("/allocations", {
+        method: "POST",
+        body: JSON.stringify({ applicationId }),
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["company-applications", internshipId] }),
+        queryClient.invalidateQueries({ queryKey: ["company-allocations"] }),
+      ]);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not allocate intern.");
+    }
+  }
+
+  async function viewResume(documentId: string) {
+    setError("");
+    try {
+      const result = await apiRequest<{ url: string }>(`/documents/${documentId}/download`);
+      window.location.assign(result.url);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not open resume.");
+    }
+  }
+
+  return (
+    <section className="page-section">
+      <p className="eyebrow">CANDIDATES</p>
+      <h1>Applications</h1>
+      <label className="select-field">Choose an internship
+        <select value={internshipId} onChange={(event) => setInternshipId(event.target.value)}>
+          <option value="">Select a listing</option>
+          {internships.data?.map((item) => <option value={item._id} key={item._id}>{item.title}</option>)}
+        </select>
+      </label>
+      {error && <p className="error-message" role="alert">{error}</p>}
+      {applications.isLoading && internshipId && <p>Loading candidates…</p>}
+      {applications.isError && <p className="error-message">Could not load candidates.</p>}
+      <div className="card-list">
+        {applications.data?.map((application) => {
+          const resumeDocument = application.resumeSnapshotDocumentId;
+          return (
+            <article className="surface-card candidate-card" key={application._id}>
+              <div><h2>{application.studentId.name}</h2><p className="muted">{application.studentId.email} · {application.status}</p></div>
+              {resumeDocument && (
+                <button className="button button-quiet" onClick={() => void viewResume(resumeDocument._id)}>
+                  View {resumeDocument.originalName}
+                </button>
+              )}
+              <select aria-label={`Update status for ${application.studentId.name}`} value={application.status}
+                onChange={(event) => void changeStatus(application._id, event.target.value)}>
+                <option value="Applied">Applied</option>
+                <option value="UnderReview">Under review</option>
+                <option value="Shortlisted">Shortlisted</option>
+                <option value="Selected">Selected</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+              {application.status === "Selected" && (
+                <button className="button button-secondary" onClick={() => void allocate(application._id)}>Allocate intern</button>
+              )}
+            </article>
+          );
+        })}
+        {applications.data?.length === 0 && <p className="empty-state">No candidates have applied yet.</p>}
+      </div>
+    </section>
+  );
+}
+
+export function CompanyAllocationsPage() {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const allocations = useQuery({
+    queryKey: ["company-allocations"],
+    queryFn: () => apiRequest<CompanyAllocation[]>("/allocations/company/me"),
+  });
+  const mentors = useQuery({
+    queryKey: ["company-mentors"],
+    queryFn: () => apiRequest<CompanyMentor[]>("/mentors/company"),
+  });
+
+  async function assignMentor(allocationId: string, mentorId: string) {
+    setError("");
+    try {
+      await apiRequest(`/allocations/${allocationId}/mentor`, {
+        method: "PATCH",
+        body: JSON.stringify({ mentorId: mentorId || null }),
+      });
+      await queryClient.invalidateQueries({ queryKey: ["company-allocations"] });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not update mentor assignment.");
+    }
+  }
+
+  async function updateAllocationStatus(allocationId: string, status: "completed" | "terminated") {
+    setError("");
+    try {
+      await apiRequest(`/allocations/${allocationId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      await queryClient.invalidateQueries({ queryKey: ["company-allocations"] });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not update internship status.");
+    }
+  }
+
+  async function issueCertificate(allocationId: string) {
+    setError("");
+    setMessage("");
+    try {
+      await apiRequest(`/certificates/generate/${allocationId}`, { method: "POST" });
+      setMessage("Certificate generation started. The student will see it when the PDF is ready.");
+      await queryClient.invalidateQueries({ queryKey: ["company-allocations"] });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not issue certificate.");
+    }
+  }
+
+  return (
+    <section className="page-section">
+      <p className="eyebrow">INTERN MANAGEMENT</p>
+      <h1>Allocations</h1>
+      {(allocations.isLoading || mentors.isLoading) && <p>Loading allocations…</p>}
+      {(allocations.isError || mentors.isError) && (
+        <p className="error-message" role="alert">Could not load allocation information.</p>
+      )}
+      {error && <p className="error-message" role="alert">{error}</p>}
+      {message && <p className="success-message" role="status">{message}</p>}
+      <div className="card-list">
+        {allocations.data?.map((allocation) => (
+          <article className="surface-card allocation-card" key={allocation._id}>
+            <div>
+              <p className="eyebrow">{allocation.status} · {allocation.internshipId?.title}</p>
+              <h2>{allocation.studentId?.name}</h2>
+              <p className="muted">{allocation.studentId?.email}</p>
+            </div>
+            <label className="select-field">Assigned mentor
+              <select value={allocation.mentorId?._id ?? ""}
+                onChange={(event) => void assignMentor(allocation._id, event.target.value)}>
+                <option value="">Unassigned</option>
+                {mentors.data?.map((mentor) => (
+                  <option value={mentor.userId._id} key={mentor.userId._id}>
+                    {mentor.userId.name} · {mentor.userId.email}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {allocation.status === "active" && (
+              <div className="button-row">
+                <button className="button button-secondary" onClick={() => void updateAllocationStatus(allocation._id, "completed")}>
+                  Complete internship
+                </button>
+                <button className="button button-quiet" onClick={() => void updateAllocationStatus(allocation._id, "terminated")}>
+                  End allocation
+                </button>
+              </div>
+            )}
+            {allocation.status === "completed" && (
+              <button className="button button-primary" onClick={() => void issueCertificate(allocation._id)}>
+                Issue certificate
+              </button>
+            )}
+          </article>
+        ))}
+        {allocations.data?.length === 0 && (
+          <p className="empty-state">Selected applicants will appear here after you allocate them.</p>
+        )}
+      </div>
+    </section>
+  );
+}

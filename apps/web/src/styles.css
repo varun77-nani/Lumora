@@ -1,0 +1,105 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #17172a;
+  background: #f7f7fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  font-weight: 400;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; }
+.page { min-height: 100vh; display: flex; flex-direction: column; padding: 32px clamp(24px, 7vw, 104px); }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 750; color: #5143d9; }
+.brand-mark { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 11px; color: white; background: #6d5efc; }
+.hero { width: min(760px, 100%); margin: auto 0; padding: 64px 0; }
+.eyebrow { color: #6259ca; font-size: 12px; font-weight: 750; letter-spacing: .16em; }
+h1 { max-width: 720px; margin: 18px 0; font-size: clamp(42px, 7vw, 72px); line-height: 1.03; letter-spacing: -.055em; }
+.intro { max-width: 580px; color: #646477; font-size: clamp(17px, 2vw, 20px); line-height: 1.65; }
+.roles { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
+.role { padding: 9px 14px; border: 1px solid #e6e5f1; border-radius: 999px; background: white; font-size: 14px; }
+.setup-note { margin-top: 38px; color: #77768a; font-size: 13px; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+footer { color: #77768a; font-size: 13px; }
+
+.button { display: inline-flex; min-height: 42px; align-items: center; justify-content: center; padding: 10px 16px; border: 0; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 650; text-decoration: none; cursor: pointer; }
+.button:disabled { cursor: wait; opacity: .65; }
+.button-primary { background: #6254ed; color: white; }
+.button-secondary { border: 1px solid #dedcf0; background: white; color: #39345f; }
+.button-quiet { background: transparent; color: #656477; }
+.auth-page { display: grid; min-height: 100vh; place-items: center; padding: 24px; }
+.auth-card { width: min(460px, 100%); padding: 34px; border: 1px solid #e9e8f1; border-radius: 20px; background: white; box-shadow: 0 18px 50px #24204d12; }
+.auth-card h1 { margin: 32px 0 8px; font-size: 34px; letter-spacing: -.04em; }
+.form { display: grid; gap: 16px; margin-top: 26px; }
+.form label, .select-field { display: grid; gap: 7px; color: #4b4a60; font-size: 13px; font-weight: 650; }
+.form input, .form select, .form textarea, .select-field select, .search-form input, .candidate-card select { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid #deddea; border-radius: 9px; background: #fff; color: #17172a; font: inherit; font-size: 14px; }
+.form textarea { resize: vertical; }
+.form-note, .muted { color: #717085; font-size: 14px; line-height: 1.55; }
+.form-note a { color: #5549df; font-weight: 650; }
+.error-message { color: #b42332; font-size: 14px; }
+.success-message { color: #187348; font-size: 14px; }
+.app-shell { display: grid; min-height: 100vh; grid-template-columns: 248px minmax(0, 1fr); }
+.sidebar { display: flex; flex-direction: column; padding: 26px 18px; border-right: 1px solid #e8e7f0; background: #fff; }
+.account-name { display: grid; gap: 3px; margin: 32px 8px 18px; font-size: 14px; font-weight: 650; }
+.account-name span { color: #77768a; font-size: 12px; font-weight: 400; text-transform: capitalize; }
+.navigation { display: grid; gap: 5px; }
+.nav-link { padding: 10px 12px; border-radius: 9px; color: #5c5b70; font-size: 14px; text-decoration: none; }
+.nav-link:hover, .nav-link.active { background: #f0efff; color: #5143d9; }
+.signout { margin-top: auto; }
+.content { min-width: 0; }
+.page-section { width: min(1100px, 100%); margin: 0 auto; padding: clamp(24px, 5vw, 56px); }
+.page-section > h1 { margin: 10px 0; font-size: clamp(34px, 5vw, 48px); }
+.page-section h2 { margin: 4px 0 10px; font-size: 19px; letter-spacing: -.02em; }
+.metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin: 28px 0; }
+.surface-card { padding: 20px; border: 1px solid #e9e8f1; border-radius: 14px; background: white; }
+.admin-table-card { margin-top: 16px; }
+.table-scroll { overflow-x: auto; }
+.table-scroll table { width: 100%; border-collapse: collapse; text-align: left; }
+.table-scroll th, .table-scroll td { min-width: 120px; padding: 12px; border-bottom: 1px solid #eeedf4; vertical-align: middle; }
+.table-scroll th { color: #717085; font-size: 12px; font-weight: 650; }
+.table-scroll td { font-size: 14px; }
+.table-scroll select { min-height: 38px; max-width: 220px; padding: 8px; border: 1px solid #deddea; border-radius: 8px; background: white; color: #17172a; font: inherit; }
+.metric { display: grid; gap: 12px; }
+.metric strong { font-size: 28px; }
+.card-list { display: grid; gap: 14px; margin-top: 22px; }
+.opportunity-card, .candidate-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.allocation-card { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.opportunity-card p { line-height: 1.6; }
+.skill-list { color: #5549df; font-size: 13px; }
+.empty-state { padding: 24px; border: 1px dashed #d9d7e8; border-radius: 12px; color: #717085; text-align: center; }
+.search-form { display: flex; gap: 10px; margin: 24px 0; }
+.search-form input { flex: 1; }
+.two-column { display: grid; grid-template-columns: minmax(280px, .9fr) minmax(300px, 1.1fr); gap: 20px; align-items: start; margin-top: 24px; }
+.two-column .form { margin-top: 0; }
+.select-field { width: min(460px, 100%); margin: 22px 0; }
+.chat-layout { display: grid; grid-template-columns: minmax(220px, .75fr) minmax(300px, 1.5fr); gap: 16px; margin-top: 24px; }
+.button-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-list { display: grid; align-content: start; gap: 10px; }
+.chat-start { display: grid; gap: 9px; padding-bottom: 16px; border-bottom: 1px solid #eeedf4; }
+.chat-start label { color: #4b4a60; font-size: 13px; font-weight: 650; }
+.chat-start select { min-height: 40px; padding: 8px; border: 1px solid #deddea; border-radius: 8px; background: white; }
+.conversation-link { padding: 11px; border: 0; border-radius: 8px; background: transparent; color: #55546a; text-align: left; cursor: pointer; }
+.conversation-link.active, .conversation-link:hover { background: #f0efff; color: #5143d9; }
+.chat-panel { display: flex; min-height: 480px; flex-direction: column; }
+.message-list { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 10px; overflow-y: auto; padding: 6px; }
+.message { max-width: 82%; padding: 10px 13px; border-radius: 12px; background: #f1f0f7; }
+.message p { margin: 0 0 5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message time { color: #7a798a; font-size: 11px; }
+.own-message { align-self: flex-end; background: #eeedff; }
+.notification-card { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+
+@media (max-width: 600px) {
+  .page { padding-top: 22px; }
+  .hero { padding: 48px 0; }
+  .app-shell { grid-template-columns: 1fr; }
+  .sidebar { padding: 16px; border-right: 0; border-bottom: 1px solid #e8e7f0; }
+  .account-name { margin: 16px 4px 10px; }
+  .navigation { display: flex; overflow-x: auto; }
+  .nav-link { flex: 0 0 auto; }
+  .signout { align-self: flex-start; margin-top: 12px; }
+  .two-column { grid-template-columns: 1fr; }
+  .chat-layout { grid-template-columns: 1fr; }
+  .opportunity-card, .candidate-card { flex-direction: column; }
+  .allocation-card { align-items: stretch; flex-direction: column; }
+}

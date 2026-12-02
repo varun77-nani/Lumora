@@ -1,0 +1,67 @@
+import { v2 as cloudinary } from "cloudinary";
+import { config } from "../config/env.js";
+import { AppError } from "../utils/AppError.js";
+
+if (config.LUMORA_CLOUDINARY_URL) {
+  const credentials = new URL(config.LUMORA_CLOUDINARY_URL);
+  cloudinary.config({
+    cloud_name: credentials.hostname,
+    api_key: credentials.username,
+    api_secret: credentials.password,
+    secure: true,
+  });
+}
+
+export async function uploadPrivateAsset(
+  buffer: Buffer,
+  publicId: string,
+  folder: string,
+  overwrite = false,
+): Promise<{ publicId: string; url: string }> {
+  if (!config.LUMORA_CLOUDINARY_URL) {
+    throw new AppError(503, "Private document storage is not configured");
+  }
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder,
+        public_id: publicId,
+        resource_type: "raw",
+        type: "authenticated",
+        overwrite,
+        use_filename: false,
+      },
+      (error, result) => {
+        if (error) {
+          reject(new AppError(502, "Document storage upload failed"));
+        } else if (!result) {
+          reject(new AppError(502, "Document storage returned no upload result"));
+        } else {
+          resolve({ publicId: result.public_id, url: result.secure_url });
+        }
+      },
+    );
+    stream.end(buffer);
+  });
+}
+
+export function privateDownloadUrl(publicId: string, fileName: string): string {
+  if (!config.LUMORA_CLOUDINARY_URL) {
+    throw new AppError(503, "Private document storage is not configured");
+  }
+  return cloudinary.utils.private_download_url(publicId, fileName, {
+    resource_type: "raw",
+    type: "authenticated",
+    expires_at: Math.floor(Date.now() / 1000) + 600,
+  });
+}
+
+export async function deletePrivateAsset(publicId: string): Promise<void> {
+  const result = await cloudinary.uploader.destroy(publicId, {
+    resource_type: "raw",
+    type: "authenticated",
+  });
+  if (result.result !== "ok" && result.result !== "not found") {
+    throw new AppError(502, "Document storage cleanup failed");
+  }
+}

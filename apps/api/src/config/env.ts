@@ -1,0 +1,26 @@
+import "dotenv/config";
+import { z } from "zod";
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().positive().default(5000),
+  LUMORA_MONGO_URI: z.string().url(),
+  LUMORA_REDIS_URL: z.string().url().default("redis://localhost:6379"),
+  LUMORA_JWT_ACCESS_SECRET: z.string().min(32),
+  LUMORA_JWT_REFRESH_SECRET: z.string().min(32),
+  LUMORA_CORS_ORIGINS: z.string().default("http://localhost:5173"),
+  LUMORA_COOKIE_SECURE: z.string().default("false"),
+  LUMORA_AI_BASE_URL: z.string().url().default("http://localhost:8000"),
+  LUMORA_AI_INTERNAL_API_KEY: z.string().optional(),
+  LUMORA_CLOUDINARY_URL: z.preprocess(
+    (value) => value === "" ? undefined : value,
+    z.string().url().optional(),
+  ),
+  LUMORA_FRONTEND_URL: z.string().url().default("http://localhost:5173"),
+});
+
+export const config = envSchema.parse(process.env);
+export const corsOrigins = config.LUMORA_CORS_ORIGINS
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);

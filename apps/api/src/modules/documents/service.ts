@@ -1,0 +1,169 @@
+import { Types } from "mongoose";
+import type { DocumentType, Role } from "@lumora/shared-types";
+import { Allocation } from "../allocations/model.js";
+import { Application } from "../applications/model.js";
+import { CompanyProfile } from "../companies/model.js";
+import { Internship } from "../internships/model.js";
+import { StudentProfile } from "../students/model.js";
+import { privateDownloadUrl, uploadPrivateAsset, deletePrivateAsset } from "../../integrations/storage.js";
+import { Document } from "./model.js";
+import { AppError } from "../../utils/AppError.js";
+
+const PDF_MIME = "application/pdf";
+const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+function assertFileType(file: Express.Multer.File): void {
+  const isPdf = file.mimetype === PDF_MIME && file.buffer.subarray(0, 5).toString() === "%PDF-";
+  const isDocx = file.mimetype === DOCX_MIME
+    && file.buffer[0] === 0x50
+    && file.buffer[1] === 0x4b
+    && file.buffer.includes(Buffer.from("word/document.xml"));
+  if (!isPdf && !isDocx) {
+    throw new AppError(422, "Upload a valid PDF or DOCX file");
+  }
+}
+
+async function assertRelatedEntityAccess(
+  userId: string,
+  role: Role,
+  relatedEntity?: { internshipId?: string; allocationId?: string },
+): Promise<void> {
+  if (relatedEntity?.internshipId) {
+    const internship = await Internship.findById(relatedEntity.internshipId).select("companyId");
+    if (!internship) throw new AppError(404, "Related internship not found");
+    if (role !== "admin") {
+      const company = await CompanyProfile.findOne({ userId }).select("_id");
+      if (!company || String(company._id) !== String(internship.companyId)) {
+        throw new AppError(403, "You cannot attach a document to this internship");
+      }
+    }
+  }
+
+  if (relatedEntity?.allocationId) {
+    const allocation = await Allocation.findById(relatedEntity.allocationId)
+      .select("studentId mentorId companyId");
+    if (!allocation) throw new AppError(404, "Related allocation not found");
+    if (role === "admin") return;
+    if (role === "student" && String(allocation.studentId) === userId) return;
+    if (role === "mentor" && String(allocation.mentorId) === userId) return;
+    if (role === "company") {
+      const company = await CompanyProfile.findOne({ userId }).select("_id");
+      if (company && String(company._id) === String(allocation.companyId)) return;
+    }
+    throw new AppError(403, "You cannot attach a document to this allocation");
+  }
+}
+
+export async function upload(
+  ownerId: string,
+  ownerRole: Role,
+  file: Express.Multer.File | undefined,
+  type: DocumentType,
+  relatedEntity?: { internshipId?: string; allocationId?: string },
+) {
+  if (!file) throw new AppError(422, "Choose a document to upload");
+  if (file.size < 1 || file.size > MAX_FILE_BYTES) {
+    throw new AppError(413, "Document must be smaller than 10 MB");
+  }
+  if (type === "resume" && ownerRole !== "student") {
+    throw new AppError(403, "Only students can upload resumes");
+  }
+  if (type === "certificate") {
+    throw new AppError(422, "Certificates are issued by Lumora and cannot be uploaded");
+  }
+  assertFileType(file);
+  await assertRelatedEntityAccess(ownerId, ownerRole, relatedEntity);
+
+  const documentId = new Types.ObjectId();
+  const stored = await uploadPrivateAsset(
+    file.buffer,
+    String(documentId),
+    `lumora/documents/${ownerId}`,
+  );
+
+  try {
+    const document = await Document.create({
+      _id: documentId,
+      ownerId,
+      ownerRole,
+      type,
+      publicId: stored.publicId,
+      url: stored.url,
+      mimeType: file.mimetype,
+      originalName: file.originalname.replace(/[^\w .()-]/g, "_").slice(0, 255) || "document",
+      sizeBytes: file.size,
+      relatedEntity: relatedEntity
+        ? {
+          ...(relatedEntity.internshipId ? { internshipId: relatedEntity.internshipId } : {}),
+          ...(relatedEntity.allocationId ? { allocationId: relatedEntity.allocationId } : {}),
+        }
+        : undefined,
+    });
+
+    if (type === "resume") {
+      await StudentProfile.updateOne(
+        { userId: ownerId },
+        { $set: { resumeDocumentId: document._id, resumeAnalysisStatus: "pending" } },
+      );
+    }
+
+    return {
+      id: String(document._id),
+      type: document.type,
+      originalName: document.originalName,
+      mimeType: document.mimeType,
+      sizeBytes: document.sizeBytes,
+      createdAt: document.createdAt,
+      downloadPath: `/documents/${document._id}/download`,
+    };
+  } catch (error) {
+    try {
+      await deletePrivateAsset(stored.publicId);
+    } catch (cleanupError) {
+      console.error("Could not remove orphaned private document", cleanupError);
+    }
+    throw error;
+  }
+}
+
+export async function listMine(ownerId: string) {
+  const documents = await Document.find({ ownerId })
+    .select("type originalName mimeType sizeBytes createdAt")
+    .sort({ createdAt: -1 })
+    .lean();
+  return documents.map((document) => ({
+    id: String(document._id),
+    type: document.type,
+    originalName: document.originalName,
+    mimeType: document.mimeType,
+    sizeBytes: document.sizeBytes,
+    createdAt: document.createdAt,
+    downloadPath: `/documents/${document._id}/download`,
+  }));
+}
+
+export async function getDownloadUrl(documentId: string, userId: string, role: Role) {
+  const document = await Document.findById(documentId)
+    .select("+url ownerId ownerRole type publicId originalName relatedEntity");
+  if (!document) throw new AppError(404, "Document not found");
+
+  let allowed = String(document.ownerId) === userId || role === "admin";
+  if (!allowed && role === "company" && document.type === "resume") {
+    const company = await CompanyProfile.findOne({ userId }).select("_id").lean();
+    const applications = await Application.find({
+      resumeSnapshotDocumentId: document._id,
+    }).select("internshipId").lean();
+    const internshipIds = applications.map((application) => application.internshipId);
+    allowed = Boolean(company && await Internship.exists({
+      _id: { $in: internshipIds },
+      companyId: company._id,
+    }));
+  }
+  if (!allowed) throw new AppError(403, "You cannot access this document");
+
+  return {
+    url: privateDownloadUrl(document.publicId, document.originalName),
+    expiresInSeconds: 600,
+  };
+}

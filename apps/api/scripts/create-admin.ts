@@ -1,0 +1,37 @@
+import "dotenv/config";
+import bcrypt from "bcryptjs";
+import mongoose from "mongoose";
+import { z } from "zod";
+import { User } from "../src/modules/users/model.js";
+
+const credentialsSchema = z.object({
+  LUMORA_MONGO_URI: z.string().min(1),
+  LUMORA_ADMIN_NAME: z.string().trim().min(2).max(120),
+  LUMORA_ADMIN_EMAIL: z.string().email(),
+  LUMORA_ADMIN_PASSWORD: z.string().min(12),
+});
+
+async function createAdmin() {
+  const credentials = credentialsSchema.parse(process.env);
+  await mongoose.connect(credentials.LUMORA_MONGO_URI);
+  const email = credentials.LUMORA_ADMIN_EMAIL.toLowerCase();
+  if (await User.exists({ email })) {
+    throw new Error("An account already exists for that email address.");
+  }
+  await User.create({
+    name: credentials.LUMORA_ADMIN_NAME,
+    email,
+    passwordHash: await bcrypt.hash(credentials.LUMORA_ADMIN_PASSWORD, 12),
+    role: "admin",
+    isVerified: true,
+    status: "active",
+  });
+  console.info(`Administrator account created for ${email}.`);
+}
+
+createAdmin()
+  .catch((error: unknown) => {
+    console.error("Could not create administrator account:", error);
+    process.exitCode = 1;
+  })
+  .finally(async () => mongoose.disconnect());

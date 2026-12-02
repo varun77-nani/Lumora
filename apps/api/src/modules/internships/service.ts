@@ -1,0 +1,141 @@
+import type { z } from "zod";
+import { createInternshipSchema, updateInternshipSchema } from "@lumora/shared-validation";
+import { Application } from "../applications/model.js";
+import { CompanyProfile } from "../companies/model.js";
+import { StudentProfile } from "../students/model.js";
+import { Internship } from "./model.js";
+import { aiClient } from "../../integrations/aiClient.js";
+import { AppError } from "../../utils/AppError.js";
+
+type CreateInput = z.infer<typeof createInternshipSchema>;
+type UpdateInput = z.infer<typeof updateInternshipSchema>;
+
+async function companyForUser(userId: string) {
+  const company = await CompanyProfile.findOne({ userId }).select("_id verificationStatus").lean();
+  if (!company) throw new AppError(404, "Company profile not found");
+  return company;
+}
+
+async function ownedInternship(id: string, userId: string) {
+  const company = await companyForUser(userId);
+  const internship = await Internship.findById(id);
+  if (!internship) throw new AppError(404, "Internship not found");
+  if (String(internship.companyId) !== String(company._id)) {
+    throw new AppError(403, "You do not own this internship");
+  }
+  return internship;
+}
+
+export async function create(userId: string, data: CreateInput) {
+  if (data.deadline <= new Date()) throw new AppError(422, "Deadline must be in the future");
+  const company = await companyForUser(userId);
+  return Internship.create({ ...data, companyId: company._id });
+}
+
+export async function update(userId: string, id: string, data: UpdateInput) {
+  const internship = await ownedInternship(id, userId);
+  if (data.deadline && data.deadline <= new Date()) {
+    throw new AppError(422, "Deadline must be in the future");
+  }
+  Object.assign(internship, data);
+  await internship.save();
+  return internship;
+}
+
+export async function remove(userId: string, id: string): Promise<void> {
+  const internship = await ownedInternship(id, userId);
+  if (await Application.exists({ internshipId: internship._id })) {
+    throw new AppError(409, "Internships with applications cannot be deleted; close the listing instead");
+  }
+  await internship.deleteOne();
+}
+
+export async function publish(userId: string, id: string) {
+  const internship = await ownedInternship(id, userId);
+  const company = await companyForUser(userId);
+  if (company.verificationStatus !== "verified") {
+    throw new AppError(403, "Your company must be verified before publishing internships");
+  }
+  if (internship.deadline <= new Date()) throw new AppError(422, "Deadline must be in the future");
+  internship.status = "published";
+  await internship.save();
+  return internship;
+}
+
+export async function listPublic(input: {
+  q?: string;
+  domain?: string;
+  location?: string;
+  mode?: "remote" | "onsite" | "hybrid";
+  page: number;
+  limit: number;
+}) {
+  const filter: Record<string, unknown> = {
+    status: "published",
+    deadline: { $gt: new Date() },
+  };
+  if (input.q) filter.$text = { $search: input.q };
+  if (input.domain) filter.domain = input.domain;
+  if (input.mode) filter.mode = input.mode;
+  if (input.location) {
+    const safeLocation = input.location.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    filter.location = { $regex: safeLocation, $options: "i" };
+  }
+
+  const [items, total] = await Promise.all([
+    Internship.find(filter)
+      .sort({ createdAt: -1 })
+      .skip((input.page - 1) * input.limit)
+      .limit(input.limit)
+      .lean(),
+    Internship.countDocuments(filter),
+  ]);
+  return { items, meta: { page: input.page, limit: input.limit, total } };
+}
+
+export async function getPublic(id: string) {
+  const internship = await Internship.findOne({
+    _id: id,
+    status: "published",
+    deadline: { $gt: new Date() },
+  }).lean();
+  if (!internship) throw new AppError(404, "Internship not found");
+  return internship;
+}
+
+export async function recommendedForStudent(userId: string) {
+  const [profile, internships] = await Promise.all([
+    StudentProfile.findOne({ userId }).lean(),
+    Internship.find({ status: "published", deadline: { $gt: new Date() } })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean(),
+  ]);
+  if (!profile) throw new AppError(404, "Student profile not found");
+  if (internships.length === 0) return [];
+
+  const matches = await aiClient.match(profile, internships);
+  const byId = new Map(matches.map((match) => [match.internship_id, match]));
+  return internships
+    .map((internship) => ({
+      internship,
+      match: byId.get(String(internship._id)) ?? null,
+    }))
+    .filter((entry) => entry.match !== null)
+    .sort((left, right) => (right.match?.score ?? 0) - (left.match?.score ?? 0));
+}
+
+export async function skillGapForStudent(userId: string, internshipId: string) {
+  const [profile, internship] = await Promise.all([
+    StudentProfile.findOne({ userId }).select("skills").lean(),
+    getPublic(internshipId),
+  ]);
+  if (!profile) throw new AppError(404, "Student profile not found");
+  const studentSkills = (profile.skills ?? []).map((skill) => skill.name);
+  return aiClient.skillGap(studentSkills, internship.requiredSkills);
+}
+
+export async function listMine(userId: string) {
+  const company = await companyForUser(userId);
+  return Internship.find({ companyId: company._id }).sort({ createdAt: -1 }).lean();
+}

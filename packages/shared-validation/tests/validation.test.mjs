@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  createInternshipSchema,
+  documentUploadSchema,
+  registerSchema,
+} from "../dist/index.js";
+
+test("registration accepts public roles and rejects admin self-registration", () => {
+  const student = registerSchema.safeParse({
+    name: "Sam Student",
+    email: "sam@example.com",
+    password: "A-long-passphrase-2026",
+    role: "student",
+  });
+  assert.equal(student.success, true);
+
+  const admin = registerSchema.safeParse({
+    name: "Platform Admin",
+    email: "admin@example.com",
+    password: "A-long-passphrase-2026",
+    role: "admin",
+  });
+  assert.equal(admin.success, false);
+});
+
+test("internship validation rejects a missing deadline and applies defaults", () => {
+  const missingDeadline = createInternshipSchema.safeParse({
+    title: "Frontend engineering intern",
+    domain: "Web development",
+    description: "Build and test user-facing product features with the team.",
+  });
+  assert.equal(missingDeadline.success, false);
+
+  const complete = createInternshipSchema.parse({
+    title: "Frontend engineering intern",
+    domain: "Web development",
+    description: "Build and test user-facing product features with the team.",
+    deadline: "2027-01-31",
+  });
+  assert.equal(complete.mode, "onsite");
+  assert.deepEqual(complete.requiredSkills, []);
+});
+
+test("document uploads accept one valid related resource and reject conflicting resources", () => {
+  const valid = documentUploadSchema.safeParse({
+    type: "resume",
+    relatedEntity: { allocationId: "0123456789abcdef01234567" },
+  });
+  assert.equal(valid.success, true);
+
+  const conflicting = documentUploadSchema.safeParse({
+    type: "resume",
+    relatedEntity: {
+      allocationId: "0123456789abcdef01234567",
+      internshipId: "fedcba9876543210fedcba98",
+    },
+  });
+  assert.equal(conflicting.success, false);
+});

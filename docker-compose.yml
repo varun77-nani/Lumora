@@ -1,0 +1,79 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  ai:
+    build:
+      context: .
+      dockerfile: apps/ai-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      LUMORA_AI_INTERNAL_API_KEY: ${LUMORA_AI_INTERNAL_API_KEY:?Set LUMORA_AI_INTERNAL_API_KEY in .env}
+    expose:
+      - "8000"
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ai:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      LUMORA_MONGO_URI: mongodb://mongo:27017/lumora_db
+      LUMORA_REDIS_URL: redis://redis:6379
+      LUMORA_CORS_ORIGINS: ${LUMORA_CORS_ORIGINS:-http://localhost:5173}
+      LUMORA_COOKIE_SECURE: ${LUMORA_COOKIE_SECURE:-false}
+      LUMORA_JWT_ACCESS_SECRET: ${LUMORA_JWT_ACCESS_SECRET:?Set LUMORA_JWT_ACCESS_SECRET in .env}
+      LUMORA_JWT_REFRESH_SECRET: ${LUMORA_JWT_REFRESH_SECRET:?Set LUMORA_JWT_REFRESH_SECRET in .env}
+      LUMORA_AI_BASE_URL: http://ai:8000
+      LUMORA_AI_INTERNAL_API_KEY: ${LUMORA_AI_INTERNAL_API_KEY:?Set LUMORA_AI_INTERNAL_API_KEY in .env}
+    ports:
+      - "5000:5000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "5173:80"
+
+volumes:
+  mongo_data:

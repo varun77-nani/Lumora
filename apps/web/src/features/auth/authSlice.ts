@@ -1,0 +1,102 @@
+import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
+import type { AuthUser, Role } from "@lumora/shared-types";
+import { apiRequest, setAccessToken } from "../../lib/api";
+
+type NewAccountRole = Exclude<Role, "admin">;
+interface Credentials { email: string; password: string }
+interface Registration extends Credentials { name: string; role: NewAccountRole }
+interface AuthState {
+  user: AuthUser | null;
+  status: "loading" | "ready";
+  error: string | null;
+}
+
+const initialState: AuthState = {
+  user: null,
+  status: localStorage.getItem("lumora_at") ? "loading" : "ready",
+  error: null,
+};
+
+export const loadSession = createAsyncThunk("auth/loadSession", async () => {
+  if (!localStorage.getItem("lumora_at")) return null;
+  return apiRequest<AuthUser>("/auth/me");
+});
+
+export const signIn = createAsyncThunk(
+  "auth/signIn",
+  async (credentials: Credentials, { rejectWithValue }) => {
+    try {
+      const result = await apiRequest<{ user: AuthUser; accessToken: string }>("/auth/login", {
+        method: "POST",
+        body: JSON.stringify(credentials),
+      });
+      setAccessToken(result.accessToken);
+      return result.user;
+    } catch (error) {
+      return rejectWithValue(error instanceof Error ? error.message : "Unable to sign in");
+    }
+  },
+);
+
+export const registerAccount = createAsyncThunk(
+  "auth/register",
+  async (account: Registration, { rejectWithValue }) => {
+    try {
+      const result = await apiRequest<{ user: AuthUser; accessToken: string }>("/auth/register", {
+        method: "POST",
+        body: JSON.stringify(account),
+      });
+      setAccessToken(result.accessToken);
+      return result.user;
+    } catch (error) {
+      return rejectWithValue(error instanceof Error ? error.message : "Unable to create account");
+    }
+  },
+);
+
+export const signOut = createAsyncThunk("auth/signOut", async () => {
+  try {
+    await apiRequest<void>("/auth/logout", { method: "POST" });
+  } finally {
+    setAccessToken(null);
+  }
+});
+
+const authSlice = createSlice({
+  name: "auth",
+  initialState,
+  reducers: {
+    clearAuthError(state) { state.error = null; },
+  },
+  extraReducers(builder) {
+    builder
+      .addCase(loadSession.fulfilled, (state, action) => {
+        state.user = action.payload;
+        state.status = "ready";
+      })
+      .addCase(loadSession.rejected, (state) => {
+        setAccessToken(null);
+        state.user = null;
+        state.status = "ready";
+      })
+      .addCase(signIn.pending, (state) => { state.error = null; })
+      .addCase(signIn.fulfilled, (state, action) => { state.user = action.payload; })
+      .addCase(signIn.rejected, (state, action) => {
+        state.error = String(action.payload ?? action.error.message ?? "Unable to sign in");
+      })
+      .addCase(registerAccount.pending, (state) => { state.error = null; })
+      .addCase(registerAccount.fulfilled, (state, action) => { state.user = action.payload; })
+      .addCase(registerAccount.rejected, (state, action) => {
+        state.error = String(action.payload ?? action.error.message ?? "Unable to register");
+      })
+      .addCase(signOut.fulfilled, (state) => { state.user = null; state.error = null; })
+      .addCase(signOut.rejected, (state, action) => {
+        state.user = null;
+        state.error = action.error.message ?? "Unable to sign out";
+      });
+  },
+});
+
+export const { clearAuthError } = authSlice.actions;
+export const selectAuth = (state: { auth: AuthState }) => state.auth;
+export default authSlice.reducer;

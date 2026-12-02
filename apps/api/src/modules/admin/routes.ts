@@ -1,0 +1,96 @@
+import { Router } from "express";
+import { z } from "zod";
+import { authenticate, authorizeRoles } from "../../middleware/authenticate.js";
+import { validateBody } from "../../middleware/validate.js";
+import { AppError } from "../../utils/AppError.js";
+import { asyncHandler } from "../../utils/asyncHandler.js";
+import * as service from "./service.js";
+
+const listQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  skip: z.coerce.number().int().min(0).default(0),
+  role: z.enum(["student", "company", "mentor", "admin"]).optional(),
+  status: z.enum(["active", "suspended"]).optional(),
+});
+
+export const adminRouter = Router();
+adminRouter.use(authenticate, authorizeRoles("admin"));
+
+function parseQuery<S extends z.ZodTypeAny>(schema: S, input: unknown): z.infer<S> {
+  const result = schema.safeParse(input);
+  if (!result.success) {
+    const message = result.error.issues
+      .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+      .join("; ");
+    throw new AppError(422, message);
+  }
+  return result.data;
+}
+
+function requireObjectId(id: string, label: string): string {
+  if (!/^[a-f\d]{24}$/i.test(id)) throw new AppError(400, `Invalid ${label} ID`);
+  return id;
+}
+
+adminRouter.get(
+  "/users",
+  asyncHandler(async (req, res) => {
+    const query = parseQuery(listQuerySchema, req.query);
+    res.json({ success: true, data: await service.listUsers(query) });
+  }),
+);
+
+adminRouter.patch(
+  "/users/:id/status",
+  validateBody(z.object({ status: z.enum(["active", "suspended"]) })),
+  asyncHandler(async (req, res) => {
+    const user = await service.updateUserStatus(
+      req.user!.id,
+      requireObjectId(req.params.id, "user"),
+      req.body.status,
+    );
+    res.json({ success: true, data: user });
+  }),
+);
+
+adminRouter.get(
+  "/companies",
+  asyncHandler(async (req, res) => {
+    const query = parseQuery(listQuerySchema.pick({ limit: true, skip: true }), req.query);
+    res.json({ success: true, data: await service.listCompanies(query.limit, query.skip) });
+  }),
+);
+
+adminRouter.patch(
+  "/companies/:id/verification",
+  validateBody(z.object({
+    verificationStatus: z.enum(["pending", "verified", "rejected"]),
+  })),
+  asyncHandler(async (req, res) => {
+    const company = await service.updateCompanyVerification(
+      requireObjectId(req.params.id, "company"),
+      req.body.verificationStatus,
+    );
+    res.json({ success: true, data: company });
+  }),
+);
+
+adminRouter.get(
+  "/mentors",
+  asyncHandler(async (req, res) => {
+    const query = parseQuery(listQuerySchema.pick({ limit: true, skip: true }), req.query);
+    res.json({ success: true, data: await service.listMentors(query.limit, query.skip) });
+  }),
+);
+
+adminRouter.patch(
+  "/mentors/:id/company",
+  validateBody(z.object({ companyId: z.string().regex(/^[a-f\d]{24}$/i).nullable() })),
+  asyncHandler(async (req, res) => {
+    const mentor = await service.assignMentorCompany(
+      requireObjectId(req.params.id, "mentor"),
+      req.body.companyId,
+    );
+    res.json({ success: true, data: mentor });
+  }),
+);
