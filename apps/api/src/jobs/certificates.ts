@@ -13,7 +13,7 @@ interface CertificateJobData {
   certificateId: string;
 }
 
-const queue = new Queue<CertificateJobData>("lumora:certificate-generation", {
+const queue = new Queue<CertificateJobData>("lumora-certificate-generation", {
   connection: redis,
 });
 
@@ -120,7 +120,7 @@ async function processCertificate(job: Job<CertificateJobData>): Promise<void> {
 
 export function startCertificateWorker(): Worker<CertificateJobData> {
   const worker = new Worker<CertificateJobData>(
-    "lumora:certificate-generation",
+    "lumora-certificate-generation",
     processCertificate,
     { connection: redis.duplicate() },
   );

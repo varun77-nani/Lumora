@@ -12,7 +12,7 @@ interface NotificationPayload {
   entityRef?: { kind: string; id: string };
 }
 
-const notificationQueue = new Queue<NotificationPayload>("lumora:notifications", {
+const notificationQueue = new Queue<NotificationPayload>("lumora-notifications", {
   connection: redis,
 });
 
@@ -27,7 +27,7 @@ export async function enqueueNotification(payload: NotificationPayload): Promise
 
 export function startNotificationWorker(): Worker<NotificationPayload> {
   const worker = new Worker<NotificationPayload>(
-    "lumora:notifications",
+    "lumora-notifications",
     async (job) => {
       const { userId, entityRef, ...notificationData } = job.data;
       const createdNotification = await Notification.create({

@@ -10,7 +10,7 @@ interface ResumeAnalysisJob {
   studentId: string;
 }
 
-const queue = new Queue<ResumeAnalysisJob>("lumora:ai-reindex", { connection: redis });
+const queue = new Queue<ResumeAnalysisJob>("lumora-ai-reindex", { connection: redis });
 
 export async function enqueueResumeAnalysis(data: ResumeAnalysisJob): Promise<void> {
   await queue.add("parse-resume", data, {
@@ -65,7 +65,7 @@ async function processResume(job: Job<ResumeAnalysisJob>): Promise<void> {
 
 export function startResumeAnalysisWorker(): Worker<ResumeAnalysisJob> {
   const worker = new Worker<ResumeAnalysisJob>(
-    "lumora:ai-reindex",
+    "lumora-ai-reindex",
     processResume,
     { connection: redis.duplicate() },
   );

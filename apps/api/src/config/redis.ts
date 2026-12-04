@@ -7,6 +7,5 @@ export const redis = new Redis(config.LUMORA_REDIS_URL, {
 });
 
 export async function connectRedis(): Promise<void> {
-  await redis.connect();
   await redis.ping();
 }
