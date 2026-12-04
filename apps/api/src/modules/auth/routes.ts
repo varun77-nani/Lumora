@@ -1,10 +1,14 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
-import { loginSchema, registerSchema } from "@lumora/shared-validation";
+import {
+  loginSchema,
+  registerSchema,
+  roleRequestSchema,
+  switchRoleSchema,
+} from "@lumora/shared-validation";
 import { authenticate } from "../../middleware/authenticate.js";
 import { validateBody } from "../../middleware/validate.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
-import { User } from "../users/model.js";
 import * as service from "./service.js";
 
 export const authRouter = Router();
@@ -34,6 +38,40 @@ authRouter.post(
     const result = await service.register(req.body);
     setRefreshCookie(res, result.refreshToken);
     res.status(201).json({ success: true, data: { user: result.user, accessToken: result.accessToken } });
+  }),
+);
+
+authRouter.post(
+  "/switch-role",
+  authenticate,
+  authRateLimit,
+  validateBody(switchRoleSchema),
+  asyncHandler(async (req, res) => {
+    const result = await service.switchRole(req.user!.id, req.body.role);
+    setRefreshCookie(res, result.refreshToken);
+    res.json({
+      success: true,
+      data: { user: result.user, accessToken: result.accessToken },
+    });
+  }),
+);
+
+authRouter.get(
+  "/role-requests",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    res.json({ success: true, data: await service.listRoleRequests(req.user!.id) });
+  }),
+);
+
+authRouter.post(
+  "/role-requests",
+  authenticate,
+  authRateLimit,
+  validateBody(roleRequestSchema),
+  asyncHandler(async (req, res) => {
+    const request = await service.requestRole(req.user!.id, req.body.role, req.body.reason);
+    res.status(201).json({ success: true, data: request });
   }),
 );
 
@@ -72,20 +110,9 @@ authRouter.get(
   "/me",
   authenticate,
   asyncHandler(async (req, res) => {
-    const user = await User.findById(req.user!.id).select("name email role isVerified").lean();
-    if (!user) {
-      res.status(404).json({ success: false, message: "User not found" });
-      return;
-    }
     res.json({
       success: true,
-      data: {
-        id: String(user._id),
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        isVerified: user.isVerified,
-      },
+      data: await service.getCurrentUser(req.user!.id, req.user!.role),
     });
   }),
 );

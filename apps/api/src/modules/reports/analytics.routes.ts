@@ -14,6 +14,15 @@ import { AppError } from "../../utils/AppError.js";
 
 export const analyticsRouter = Router();
 
+function countUsersWithRole(role: "student" | "company" | "mentor") {
+  return User.countDocuments({
+    $or: [
+      { roles: role },
+      { roles: { $exists: false }, role },
+    ],
+  });
+}
+
 analyticsRouter.get(
   "/student",
   authenticate,
@@ -96,9 +105,9 @@ analyticsRouter.get(
   authorizeRoles("admin"),
   asyncHandler(async (_req, res) => {
     const [students, companies, mentors, internships, applications, activeAllocations] = await Promise.all([
-      User.countDocuments({ role: "student" }),
-      User.countDocuments({ role: "company" }),
-      User.countDocuments({ role: "mentor" }),
+      countUsersWithRole("student"),
+      countUsersWithRole("company"),
+      countUsersWithRole("mentor"),
       Internship.countDocuments(),
       Application.countDocuments(),
       Allocation.countDocuments({ status: "active" }),

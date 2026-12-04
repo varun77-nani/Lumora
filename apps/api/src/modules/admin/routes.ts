@@ -1,5 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
+import { publicRoles, roleRequestStatuses } from "@lumora/shared-types";
+import { revokeRoleSchema, reviewRoleRequestSchema } from "@lumora/shared-validation";
 import { authenticate, authorizeRoles } from "../../middleware/authenticate.js";
 import { validateBody } from "../../middleware/validate.js";
 import { AppError } from "../../utils/AppError.js";
@@ -32,11 +34,45 @@ function requireObjectId(id: string, label: string): string {
   return id;
 }
 
+function requirePublicRole(role: string) {
+  if (!publicRoles.includes(role as (typeof publicRoles)[number])) {
+    throw new AppError(400, "Invalid role");
+  }
+  return role as (typeof publicRoles)[number];
+}
+
 adminRouter.get(
   "/users",
   asyncHandler(async (req, res) => {
     const query = parseQuery(listQuerySchema, req.query);
     res.json({ success: true, data: await service.listUsers(query) });
+  }),
+);
+
+adminRouter.get(
+  "/role-requests",
+  asyncHandler(async (req, res) => {
+    const query = parseQuery(listQuerySchema.extend({
+      status: z.enum(roleRequestStatuses).default("pending"),
+    }), req.query);
+    res.json({
+      success: true,
+      data: await service.listRoleRequests(query.status, query.limit, query.skip),
+    });
+  }),
+);
+
+adminRouter.patch(
+  "/role-requests/:id/review",
+  validateBody(reviewRoleRequestSchema),
+  asyncHandler(async (req, res) => {
+    const result = await service.reviewRoleRequest(
+      req.user!.id,
+      requireObjectId(req.params.id, "role request"),
+      req.body.decision,
+      req.body.reviewNote,
+    );
+    res.json({ success: true, data: result });
   }),
 );
 
@@ -50,6 +86,30 @@ adminRouter.patch(
       req.body.status,
     );
     res.json({ success: true, data: user });
+  }),
+);
+
+adminRouter.delete(
+  "/users/:id/roles/:role",
+  validateBody(revokeRoleSchema),
+  asyncHandler(async (req, res) => {
+    const result = await service.revokeUserRole(
+      req.user!.id,
+      requireObjectId(req.params.id, "user"),
+      requirePublicRole(req.params.role),
+      req.body.reason,
+    );
+    res.json({ success: true, data: result });
+  }),
+);
+
+adminRouter.get(
+  "/users/:id/role-audit",
+  asyncHandler(async (req, res) => {
+    res.json({
+      success: true,
+      data: await service.listRoleAudit(requireObjectId(req.params.id, "user")),
+    });
   }),
 );
 

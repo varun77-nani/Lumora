@@ -1,6 +1,7 @@
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import type { RequestHandler } from "express";
 import { roles } from "@lumora/shared-types";
+import { approvedRolesFor, isRole, resolveActiveRole } from "../modules/users/roles.js";
 import { config } from "../config/env.js";
 import { User } from "../modules/users/model.js";
 import { AppError } from "../utils/AppError.js";
@@ -19,18 +20,25 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
     ) as JwtPayload;
     if (
       typeof payload.sub !== "string" ||
-      typeof payload.role !== "string" ||
-      !roles.includes(payload.role as (typeof roles)[number])
+      !isRole(payload.role)
     ) {
       throw new AppError(401, "Invalid access token");
     }
 
-    const user = await User.findById(payload.sub).select("_id email role status").lean();
-    if (!user || user.status !== "active" || user.role !== payload.role) {
+    const user = await User.findById(payload.sub)
+      .select("_id email role roles status")
+      .lean();
+    const activeRole = user && resolveActiveRole(user, payload.role);
+    if (!user || user.status !== "active" || !activeRole) {
       throw new AppError(401, "Account unavailable");
     }
 
-    req.user = { id: String(user._id), role: user.role, email: user.email };
+    req.user = {
+      id: String(user._id),
+      role: activeRole,
+      roles: approvedRolesFor(user),
+      email: user.email,
+    };
     next();
   } catch (error) {
     next(error instanceof AppError ? error : new AppError(401, "Invalid or expired access token"));

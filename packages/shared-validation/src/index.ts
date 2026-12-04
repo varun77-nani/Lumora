@@ -1,16 +1,34 @@
 import { z } from "zod";
-import { documentTypes, roles } from "@lumora/shared-types";
+import { documentTypes, publicRoles, roles } from "@lumora/shared-types";
 
 export const registerSchema = z.object({
   name: z.string().trim().min(2).max(120),
   email: z.string().trim().email().max(254),
   password: z.string().min(12).max(128),
-  role: z.enum(roles).exclude(["admin"]),
+  role: z.enum(publicRoles).default("student"),
 });
 
 export const loginSchema = z.object({
   email: z.string().trim().email().max(254),
   password: z.string().min(1).max(128),
+});
+
+export const roleRequestSchema = z.object({
+  role: z.enum(publicRoles),
+  reason: z.string().trim().max(1000).optional(),
+});
+
+export const switchRoleSchema = z.object({
+  role: z.enum(roles),
+});
+
+export const reviewRoleRequestSchema = z.object({
+  decision: z.enum(["approved", "rejected"]),
+  reviewNote: z.string().trim().max(1000).optional(),
+});
+
+export const revokeRoleSchema = z.object({
+  reason: z.string().trim().min(8).max(1000),
 });
 
 export const studentProfileSchema = z.object({

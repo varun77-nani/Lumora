@@ -1,5 +1,9 @@
 export const roles = ["student", "company", "mentor", "admin"] as const;
 export type Role = (typeof roles)[number];
+export const publicRoles = ["student", "company", "mentor"] as const;
+export type PublicRole = (typeof publicRoles)[number];
+export const roleRequestStatuses = ["pending", "approved", "rejected"] as const;
+export type RoleRequestStatus = (typeof roleRequestStatuses)[number];
 
 export const applicationStatuses = [
   "Applied",
@@ -35,7 +39,33 @@ export interface AuthUser {
   name: string;
   email: string;
   role: Role;
+  roles: Role[];
   isVerified: boolean;
+}
+
+export interface RoleRequestInfo {
+  id: string;
+  role: PublicRole;
+  status: RoleRequestStatus;
+  reason?: string;
+  reviewNote?: string;
+  createdAt: string;
+  reviewedAt?: string;
+}
+
+export interface AdminRoleRequest extends RoleRequestInfo {
+  user: { id: string; name: string; email: string };
+}
+
+export interface RoleAuditInfo {
+  id: string;
+  userId: string;
+  role: Role;
+  action: "granted" | "revoked";
+  actorId: string;
+  source: "registration" | "role-request" | "admin-revocation";
+  reason?: string;
+  createdAt: string;
 }
 
 export interface ApiResponse<T> {

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { publicRoles, type AdminRoleRequest, type PublicRole, type Role, type RoleAuditInfo, type RoleRequestInfo } from "@lumora/shared-types";
 import { apiRequest } from "../lib/api";
 import { useAppSelector } from "../app/hooks";
 
@@ -21,11 +22,24 @@ export function MentorDashboard() {
 }
 
 export function AdminDashboard() {
+  const currentUserId = useAppSelector((state) => state.auth.user?.id);
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
+  const [roleToRevoke, setRoleToRevoke] = useState<Record<string, PublicRole | "">>({});
+  const [revokeReason, setRevokeReason] = useState<Record<string, string>>({});
+  const [auditUserId, setAuditUserId] = useState<string | null>(null);
   const users = useQuery({
     queryKey: ["admin-users"],
     queryFn: () => apiRequest<AdminUser[]>("/admin/users?limit=100"),
+  });
+  const roleRequests = useQuery({
+    queryKey: ["admin-role-requests"],
+    queryFn: () => apiRequest<AdminRoleRequest[]>("/admin/role-requests?status=pending&limit=100"),
+  });
+  const roleAudit = useQuery({
+    queryKey: ["admin-role-audit", auditUserId],
+    queryFn: () => apiRequest<RoleAuditInfo[]>(`/admin/users/${auditUserId}/role-audit`),
+    enabled: auditUserId !== null,
   });
   const companies = useQuery({
     queryKey: ["admin-companies"],
@@ -34,6 +48,38 @@ export function AdminDashboard() {
   const mentors = useQuery({
     queryKey: ["admin-mentors"],
     queryFn: () => apiRequest<AdminMentor[]>("/admin/mentors?limit=100"),
+  });
+  const reviewRoleRequest = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: "approved" | "rejected" }) =>
+      apiRequest<RoleRequestInfo>(`/admin/role-requests/${id}/review`, {
+        method: "PATCH",
+        body: JSON.stringify({ decision }),
+      }),
+    onSuccess: async () => {
+      setError("");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-role-requests"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-users"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-companies"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-mentors"] }),
+      ]);
+    },
+    onError: (reason) => setError(reason instanceof Error ? reason.message : "Could not review role request."),
+  });
+  const revokeRole = useMutation({
+    mutationFn: ({ id, role, reason }: { id: string; role: PublicRole; reason: string }) =>
+      apiRequest(`/admin/users/${id}/roles/${role}`, {
+        method: "DELETE",
+        body: JSON.stringify({ reason }),
+      }),
+    onSuccess: async (_result, variables) => {
+      setError("");
+      setRoleToRevoke((current) => ({ ...current, [variables.id]: "" }));
+      setRevokeReason((current) => ({ ...current, [variables.id]: "" }));
+      await queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+      if (auditUserId) await queryClient.invalidateQueries({ queryKey: ["admin-role-audit", auditUserId] });
+    },
+    onError: (reason) => setError(reason instanceof Error ? reason.message : "Could not revoke role."),
   });
   const updateStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: "active" | "suspended" }) =>
@@ -70,8 +116,8 @@ export function AdminDashboard() {
     <section className="page-section">
       <p className="eyebrow">ADMINISTRATION</p>
       <h1>Platform overview</h1>
-      {(users.isLoading || companies.isLoading || mentors.isLoading) && <p>Loading platform records…</p>}
-      {(users.isError || companies.isError || mentors.isError) && (
+      {(users.isLoading || roleRequests.isLoading || companies.isLoading || mentors.isLoading) && <p>Loading platform records…</p>}
+      {(users.isError || roleRequests.isError || companies.isError || mentors.isError) && (
         <p className="error-message" role="alert">Could not load all administrative records.</p>
       )}
       {error && <p className="error-message" role="alert">{error}</p>}
@@ -83,18 +129,89 @@ export function AdminDashboard() {
       <article className="surface-card admin-table-card">
         <h2>User access</h2>
         <div className="table-scroll"><table>
-          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Action</th></tr></thead>
+          <thead><tr><th>Name</th><th>Email</th><th>Active role</th><th>Approved roles</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>{users.data?.map((item) => (
             <tr key={item._id}>
-              <td>{item.name}</td><td>{item.email}</td><td>{item.role}</td><td>{item.status}</td>
-              <td>{item.role !== "admin" && (
-                <button className="button button-quiet" onClick={() => updateStatus.mutate({
+              <td>{item.name}</td><td>{item.email}</td><td>{item.role}</td><td>{item.roles.join(", ")}</td><td>{item.status}</td>
+              <td>
+                {item.role !== "admin" && <button className="button button-quiet" onClick={() => updateStatus.mutate({
                   id: item._id,
                   status: item.status === "active" ? "suspended" : "active",
                 })}>
                   {item.status === "active" ? "Suspend" : "Reactivate"}
+                </button>}
+                {item.roles.some((role) => publicRoles.includes(role as PublicRole)) && (
+                  <div className="form">
+                    <select
+                      aria-label={`Role to revoke for ${item.name}`}
+                      value={roleToRevoke[item._id] ?? ""}
+                      onChange={(event) => {
+                        const selected = publicRoles.find((role) => role === event.currentTarget.value);
+                        setRoleToRevoke((current) => ({ ...current, [item._id]: selected ?? "" }));
+                      }}
+                    >
+                      <option value="">Select role to revoke</option>
+                      {item.roles.filter((role): role is PublicRole => publicRoles.includes(role as PublicRole))
+                        .map((role) => <option value={role} key={role}>{role}</option>)}
+                    </select>
+                    <input
+                      aria-label={`Reason for revoking a role from ${item.name}`}
+                      placeholder="Reason (at least 8 characters)"
+                      value={revokeReason[item._id] ?? ""}
+                      onChange={(event) => setRevokeReason((current) => ({ ...current, [item._id]: event.currentTarget.value }))}
+                    />
+                    <button
+                      className="button button-quiet"
+                      disabled={item._id === currentUserId || item.roles.length <= 1 || !roleToRevoke[item._id] || (revokeReason[item._id] ?? "").trim().length < 8 || revokeRole.isPending}
+                      onClick={() => {
+                        const role = roleToRevoke[item._id];
+                        const reason = (revokeReason[item._id] ?? "").trim();
+                        if (role) revokeRole.mutate({ id: item._id, role, reason });
+                      }}
+                    >
+                      Revoke role
+                    </button>
+                  </div>
+                )}
+                <button className="button button-quiet" onClick={() => setAuditUserId(item._id)}>
+                  View role history
                 </button>
-              )}</td>
+              </td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      </article>
+      {auditUserId && (
+        <article className="surface-card admin-table-card">
+          <h2>Role assignment history</h2>
+          <button className="button button-quiet" onClick={() => setAuditUserId(null)}>Close history</button>
+          {roleAudit.isLoading && <p>Loading role history…</p>}
+          {roleAudit.isError && <p className="error-message" role="alert">Could not load role history.</p>}
+          {roleAudit.data?.length === 0 && <p className="muted">No role changes recorded.</p>}
+          {roleAudit.data?.map((entry) => (
+            <p key={entry.id}>
+              {entry.action} {entry.role} · {entry.source} · {new Date(entry.createdAt).toLocaleString()}
+              {entry.reason ? ` · ${entry.reason}` : ""}
+            </p>
+          ))}
+        </article>
+      )}
+      <article className="surface-card admin-table-card">
+        <h2>Additional role requests</h2>
+        {roleRequests.data?.length === 0 && <p className="muted">No role requests are waiting for review.</p>}
+        <div className="table-scroll"><table>
+          <thead><tr><th>User</th><th>Requested role</th><th>Reason</th><th>Submitted</th><th>Decision</th></tr></thead>
+          <tbody>{roleRequests.data?.map((request) => (
+            <tr key={request.id}>
+              <td>{request.user.name}<br /><span className="muted">{request.user.email}</span></td>
+              <td>{request.role}</td><td>{request.reason || "—"}</td>
+              <td>{new Date(request.createdAt).toLocaleDateString()}</td>
+              <td>
+                <button className="button button-quiet" disabled={reviewRoleRequest.isPending}
+                  onClick={() => reviewRoleRequest.mutate({ id: request.id, decision: "approved" })}>Approve</button>
+                <button className="button button-quiet" disabled={reviewRoleRequest.isPending}
+                  onClick={() => reviewRoleRequest.mutate({ id: request.id, decision: "rejected" })}>Reject</button>
+              </td>
             </tr>
           ))}</tbody>
         </table></div>
@@ -149,7 +266,8 @@ interface AdminUser {
   _id: string;
   name: string;
   email: string;
-  role: string;
+  role: Role;
+  roles: Role[];
   status: "active" | "suspended";
 }
 

@@ -8,6 +8,8 @@ export function RoleGuard({ role }: { role: Role }) {
 
   if (status === "loading") return <main className="page"><p>Loading your Lumora account…</p></main>;
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
-  if (user.role !== role) return <Navigate to={`/${user.role}`} replace />;
+  if (!user.roles.includes(role) || user.role !== role) {
+    return <Navigate to={`/${user.role}`} replace />;
+  }
   return <Outlet />;
 }

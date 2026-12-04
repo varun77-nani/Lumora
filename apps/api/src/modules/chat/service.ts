@@ -4,46 +4,68 @@ import { Application } from "../applications/model.js";
 import { CompanyProfile } from "../companies/model.js";
 import { Internship } from "../internships/model.js";
 import { User } from "../users/model.js";
+import { approvedRolesFor } from "../users/roles.js";
 import { Conversation } from "./model.js";
 import { AppError } from "../../utils/AppError.js";
 
-async function usersMayCommunicate(firstId: string, secondId: string): Promise<boolean> {
+async function usersMayCommunicate(
+  firstId: string,
+  secondId: string,
+  currentUserId: string,
+  currentUserRole: string,
+): Promise<boolean> {
   const [first, second] = await Promise.all([
-    User.findById(firstId).select("role").lean(),
-    User.findById(secondId).select("role").lean(),
+    User.findById(firstId).select("role roles").lean(),
+    User.findById(secondId).select("role roles").lean(),
   ]);
   if (!first || !second) return false;
-  if (first.role === "admin" || second.role === "admin") return true;
 
-  const studentId = first.role === "student" ? firstId : second.role === "student" ? secondId : null;
-  const mentorId = first.role === "mentor" ? firstId : second.role === "mentor" ? secondId : null;
-  const companyUserId = first.role === "company" ? firstId : second.role === "company" ? secondId : null;
+  const firstRoles = firstId === currentUserId ? [currentUserRole] : approvedRolesFor(first);
+  const secondRoles = secondId === currentUserId ? [currentUserRole] : approvedRolesFor(second);
+  if (firstRoles.includes("admin") || secondRoles.includes("admin")) return true;
 
-  if (studentId && mentorId) {
-    return Boolean(await Allocation.exists({ studentId, mentorId, status: "active" }));
+  for (const [studentId, studentRoles, otherId, otherRoles] of [
+    [firstId, firstRoles, secondId, secondRoles],
+    [secondId, secondRoles, firstId, firstRoles],
+  ] as const) {
+    if (studentRoles.includes("student") && otherRoles.includes("mentor")) {
+      if (await Allocation.exists({ studentId, mentorId: otherId, status: "active" })) return true;
+    }
   }
-  if (studentId && companyUserId) {
-    const company = await CompanyProfile.findOne({ userId: companyUserId }).select("_id").lean();
-    if (!company) return false;
-    const allocation = await Allocation.exists({
-      studentId,
-      companyId: company._id,
-      status: "active",
-    });
-    if (allocation) return true;
-    const internships = await Internship.find({ companyId: company._id }).select("_id").lean();
-    return Boolean(await Application.exists({
-      studentId,
-      internshipId: { $in: internships.map((internship) => internship._id) },
-    }));
+
+  for (const [studentId, studentRoles, companyUserId, companyRoles] of [
+    [firstId, firstRoles, secondId, secondRoles],
+    [secondId, secondRoles, firstId, firstRoles],
+  ] as const) {
+    if (studentRoles.includes("student") && companyRoles.includes("company")) {
+      const company = await CompanyProfile.findOne({ userId: companyUserId }).select("_id").lean();
+      if (!company) continue;
+      const allocation = await Allocation.exists({
+        studentId,
+        companyId: company._id,
+        status: "active",
+      });
+      if (allocation) return true;
+      const internships = await Internship.find({ companyId: company._id }).select("_id").lean();
+      if (await Application.exists({
+        studentId,
+        internshipId: { $in: internships.map((internship) => internship._id) },
+      })) return true;
+    }
   }
-  if (mentorId && companyUserId) {
-    const company = await CompanyProfile.findOne({ userId: companyUserId }).select("_id").lean();
-    return Boolean(company && await Allocation.exists({
-      mentorId,
-      companyId: company._id,
-      status: "active",
-    }));
+
+  for (const [mentorId, mentorRoles, companyUserId, companyRoles] of [
+    [firstId, firstRoles, secondId, secondRoles],
+    [secondId, secondRoles, firstId, firstRoles],
+  ] as const) {
+    if (mentorRoles.includes("mentor") && companyRoles.includes("company")) {
+      const company = await CompanyProfile.findOne({ userId: companyUserId }).select("_id").lean();
+      if (company && await Allocation.exists({
+        mentorId,
+        companyId: company._id,
+        status: "active",
+      })) return true;
+    }
   }
   return false;
 }
@@ -59,6 +81,7 @@ async function ensureParticipants(conversationId: string, userId: string) {
 
 export async function createOrGet(
   currentUserId: string,
+  currentUserRole: string,
   participantIds: string[],
   title?: string,
 ) {
@@ -72,7 +95,12 @@ export async function createOrGet(
 
   for (let firstIndex = 0; firstIndex < allIds.length; firstIndex += 1) {
     for (let secondIndex = firstIndex + 1; secondIndex < allIds.length; secondIndex += 1) {
-      if (!(await usersMayCommunicate(allIds[firstIndex], allIds[secondIndex]))) {
+      if (!(await usersMayCommunicate(
+        allIds[firstIndex],
+        allIds[secondIndex],
+        currentUserId,
+        currentUserRole,
+      ))) {
         throw new AppError(403, "Conversation participants must have an active Lumora relationship");
       }
     }
@@ -91,7 +119,7 @@ export async function createOrGet(
 export async function listForUser(userId: string) {
   return Conversation.find({ participants: userId })
     .select("participants type title lastMessageAt")
-    .populate("participants", "name role")
+    .populate("participants", "name role roles")
     .sort({ lastMessageAt: -1 })
     .lean();
 }

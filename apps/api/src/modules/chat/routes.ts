@@ -25,6 +25,7 @@ chatRouter.post(
   asyncHandler(async (req, res) => {
     const conversation = await service.createOrGet(
       req.user!.id,
+      req.user!.role,
       req.body.participantIds,
       req.body.title,
     );

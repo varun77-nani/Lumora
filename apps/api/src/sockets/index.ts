@@ -4,6 +4,7 @@ import { z } from "zod";
 import { roles } from "@lumora/shared-types";
 import { config } from "../config/env.js";
 import { User } from "../modules/users/model.js";
+import { approvedRolesFor, resolveActiveRole } from "../modules/users/roles.js";
 import { Conversation } from "../modules/chat/model.js";
 import { appendMessage, listMessages } from "../modules/chat/service.js";
 
@@ -42,11 +43,14 @@ export function initSocket(server: import("node:http").Server): void {
         if (typeof payload.sub !== "string" || payload.role !== role) {
           throw new Error("Invalid access token");
         }
-        const user = await User.findById(payload.sub).select("_id role status name").lean();
-        if (!user || user.status !== "active" || user.role !== role) {
+        const user = await User.findById(payload.sub)
+          .select("_id role roles status name")
+          .lean();
+        const activeRole = user && resolveActiveRole(user, role);
+        if (!user || user.status !== "active" || !activeRole) {
           throw new Error("Account unavailable");
         }
-        socket.data.user = { id: String(user._id), role: user.role, name: user.name };
+        socket.data.user = { id: String(user._id), role: activeRole, name: user.name };
         next();
       } catch {
         next(new Error("Invalid or expired access token"));

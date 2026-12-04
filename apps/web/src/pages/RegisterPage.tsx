@@ -39,6 +39,7 @@ export function RegisterPage() {
             <option value="mentor">Mentor</option>
           </select>
         </label>
+        <p className="form-note">Student access starts immediately. Mentor and company access require administrator approval.</p>
         {error && <p className="error-message" role="alert">{error}</p>}
         <button className="button button-primary" disabled={busy}>{busy ? "Creating account…" : "Create account"}</button>
         <p className="form-note">Already registered? <Link to="/login">Sign in</Link></p>

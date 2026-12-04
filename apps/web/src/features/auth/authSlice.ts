@@ -54,6 +54,22 @@ export const registerAccount = createAsyncThunk(
   },
 );
 
+export const switchActiveRole = createAsyncThunk(
+  "auth/switchRole",
+  async (role: Role, { rejectWithValue }) => {
+    try {
+      const result = await apiRequest<{ user: AuthUser; accessToken: string }>("/auth/switch-role", {
+        method: "POST",
+        body: JSON.stringify({ role }),
+      });
+      setAccessToken(result.accessToken);
+      return result.user;
+    } catch (error) {
+      return rejectWithValue(error instanceof Error ? error.message : "Unable to switch role");
+    }
+  },
+);
+
 export const signOut = createAsyncThunk("auth/signOut", async () => {
   try {
     await apiRequest<void>("/auth/logout", { method: "POST" });
@@ -88,6 +104,11 @@ const authSlice = createSlice({
       .addCase(registerAccount.fulfilled, (state, action) => { state.user = action.payload; })
       .addCase(registerAccount.rejected, (state, action) => {
         state.error = String(action.payload ?? action.error.message ?? "Unable to register");
+      })
+      .addCase(switchActiveRole.pending, (state) => { state.error = null; })
+      .addCase(switchActiveRole.fulfilled, (state, action) => { state.user = action.payload; })
+      .addCase(switchActiveRole.rejected, (state, action) => {
+        state.error = String(action.payload ?? action.error.message ?? "Unable to switch role");
       })
       .addCase(signOut.fulfilled, (state) => { state.user = null; state.error = null; })
       .addCase(signOut.rejected, (state, action) => {

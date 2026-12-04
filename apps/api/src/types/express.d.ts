@@ -6,6 +6,7 @@ declare global {
       user?: {
         id: string;
         role: Role;
+        roles: Role[];
         email: string;
       };
     }
