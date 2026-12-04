@@ -31,7 +31,19 @@ export function RegisterPage() {
       <form className="form" onSubmit={submit}>
         <label>Full name<input name="name" autoComplete="name" minLength={2} maxLength={120} required /></label>
         <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-        <label>Password<input name="password" type="password" autoComplete="new-password" minLength={12} required /></label>
+        <label>Password
+          <input
+            name="password"
+            type="password"
+            inputMode="numeric"
+            autoComplete="new-password"
+            minLength={6}
+            maxLength={128}
+            pattern="[0-9]{6,}"
+            title="Enter at least six digits"
+            required
+          />
+        </label>
         <label>Account type
           <select name="role" defaultValue="student">
             <option value="student">Student</option>

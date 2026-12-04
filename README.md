@@ -49,17 +49,21 @@ AI-powered API requests also require a reachable AI service and its shared key.
 
 ### Creating the first administrator
 
-Public registration does not allow the `admin` role. With MongoDB available,
-provide `LUMORA_ADMIN_NAME`, `LUMORA_ADMIN_EMAIL`, and a unique
-`LUMORA_ADMIN_PASSWORD` (at least 12 characters) in the process environment,
-then run:
+Public registration does not allow the `admin` role. New public accounts and
+admin accounts created with this script require passwords of at least six
+digits (up to 128). With MongoDB available, provide `LUMORA_ADMIN_NAME`,
+`LUMORA_ADMIN_EMAIL`, and a unique `LUMORA_ADMIN_PASSWORD` in the process
+environment, then run:
 
 ```powershell
 corepack pnpm --filter @lumora/api admin:create
 ```
 
 The command hashes the password and creates one active, verified administrator.
-It refuses to overwrite an existing account.
+It refuses to overwrite an existing account. Short numeric passwords are easy
+to guess; use a long mixed-character passphrase, especially in shared or
+deployed environments. Existing accounts can still sign in with their current
+passwords.
 
 ## Implemented workflows
 
