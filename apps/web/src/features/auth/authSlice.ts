@@ -5,6 +5,7 @@ import { apiRequest, setAccessToken } from "../../lib/api";
 type NewAccountRole = Exclude<Role, "admin">;
 interface Credentials { email: string; password: string }
 interface Registration extends Credentials { name: string; role: NewAccountRole }
+interface TwoFactorChallenge { twoFactorRequired: true; challengeToken: string }
 interface AuthState {
   user: AuthUser | null;
   status: "loading" | "ready";
@@ -26,14 +27,40 @@ export const signIn = createAsyncThunk(
   "auth/signIn",
   async (credentials: Credentials, { rejectWithValue }) => {
     try {
-      const result = await apiRequest<{ user: AuthUser; accessToken: string }>("/auth/login", {
+      const result = await apiRequest<{
+        user?: AuthUser;
+        accessToken?: string;
+        twoFactorRequired?: true;
+        challengeToken?: string;
+      }>("/auth/login", {
         method: "POST",
         body: JSON.stringify(credentials),
       });
+      if (result.twoFactorRequired && result.challengeToken) {
+        setAccessToken(null);
+        return { twoFactorRequired: true, challengeToken: result.challengeToken } satisfies TwoFactorChallenge;
+      }
+      if (!result.user || !result.accessToken) throw new Error("The server returned an invalid login response");
       setAccessToken(result.accessToken);
       return result.user;
     } catch (error) {
       return rejectWithValue(error instanceof Error ? error.message : "Unable to sign in");
+    }
+  },
+);
+
+export const completeSignIn = createAsyncThunk(
+  "auth/completeSignIn",
+  async (challenge: { challengeToken: string; code: string }, { rejectWithValue }) => {
+    try {
+      const result = await apiRequest<{ user: AuthUser; accessToken: string }>("/auth/login/2fa", {
+        method: "POST",
+        body: JSON.stringify(challenge),
+      });
+      setAccessToken(result.accessToken);
+      return result.user;
+    } catch (error) {
+      return rejectWithValue(error instanceof Error ? error.message : "Unable to verify authentication code");
     }
   },
 );
@@ -96,9 +123,20 @@ const authSlice = createSlice({
         state.status = "ready";
       })
       .addCase(signIn.pending, (state) => { state.error = null; })
-      .addCase(signIn.fulfilled, (state, action) => { state.user = action.payload; })
+      .addCase(signIn.fulfilled, (state, action) => {
+        if ("twoFactorRequired" in action.payload) {
+          state.user = null;
+        } else {
+          state.user = action.payload;
+        }
+      })
       .addCase(signIn.rejected, (state, action) => {
         state.error = String(action.payload ?? action.error.message ?? "Unable to sign in");
+      })
+      .addCase(completeSignIn.pending, (state) => { state.error = null; })
+      .addCase(completeSignIn.fulfilled, (state, action) => { state.user = action.payload; })
+      .addCase(completeSignIn.rejected, (state, action) => {
+        state.error = String(action.payload ?? action.error.message ?? "Unable to verify authentication code");
       })
       .addCase(registerAccount.pending, (state) => { state.error = null; })
       .addCase(registerAccount.fulfilled, (state, action) => { state.user = action.payload; })

@@ -13,6 +13,24 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 
+export const twoFactorLoginSchema = z.object({
+  challengeToken: z.string().min(1).max(2048),
+  code: z.string().regex(/^\d{6}$/),
+});
+
+export const twoFactorSetupSchema = z.object({
+  password: z.string().min(1).max(128),
+});
+
+export const twoFactorCodeSchema = z.object({
+  code: z.string().regex(/^\d{6}$/),
+});
+
+export const twoFactorDisableSchema = z.object({
+  password: z.string().min(1).max(128),
+  code: z.string().regex(/^\d{6}$/),
+});
+
 export const roleRequestSchema = z.object({
   role: z.enum(publicRoles),
   reason: z.string().trim().max(1000).optional(),

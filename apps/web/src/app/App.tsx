@@ -13,6 +13,8 @@ import { RoleLayout } from "../layouts/RoleLayout";
 import { HomePage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
 import { RegisterPage } from "../pages/RegisterPage";
+import { SecurityPage } from "../pages/SecurityPage";
+import { DocumentsPage } from "../pages/DocumentsPage";
 import {
   StudentApplicationsPage,
   StudentDashboard,
@@ -74,6 +76,8 @@ function AppRoutes() {
         <Route element={<RoleGuard role="student" />}>
           <Route element={<RoleLayout />}>
             <Route path="/student" element={<StudentDashboard />} />
+            <Route path="/student/security" element={<SecurityPage />} />
+            <Route path="/student/files" element={<DocumentsPage />} />
             <Route path="/student/internships" element={<StudentInternshipsPage />} />
             <Route path="/student/applications" element={<StudentApplicationsPage />} />
             <Route path="/student/profile" element={<StudentProfilePage />} />
@@ -90,6 +94,8 @@ function AppRoutes() {
         <Route element={<RoleGuard role="company" />}>
           <Route element={<RoleLayout />}>
             <Route path="/company" element={<CompanyDashboard />} />
+            <Route path="/company/security" element={<SecurityPage />} />
+            <Route path="/company/files" element={<DocumentsPage />} />
             <Route path="/company/internships" element={<CompanyInternshipsPage />} />
             <Route path="/company/applications" element={<CompanyApplicationsPage />} />
             <Route path="/company/allocations" element={<CompanyAllocationsPage />} />
@@ -103,6 +109,8 @@ function AppRoutes() {
         <Route element={<RoleGuard role="mentor" />}>
           <Route element={<RoleLayout />}>
             <Route path="/mentor" element={<MentorDashboard />} />
+            <Route path="/mentor/security" element={<SecurityPage />} />
+            <Route path="/mentor/files" element={<DocumentsPage />} />
             <Route path="/mentor/tasks" element={<MentorTasksPage />} />
             <Route path="/mentor/evaluations" element={<MentorEvaluationsPage />} />
             <Route path="/mentor/submissions" element={<MentorSubmissionsPage />} />
@@ -115,6 +123,8 @@ function AppRoutes() {
         <Route element={<RoleGuard role="admin" />}>
           <Route element={<RoleLayout />}>
             <Route path="/admin" element={<AdminDashboard />} />
+            <Route path="/admin/security" element={<SecurityPage />} />
+            <Route path="/admin/files" element={<DocumentsPage />} />
             <Route path="/admin/analytics" element={<AnalyticsPage />} />
           </Route>
         </Route>

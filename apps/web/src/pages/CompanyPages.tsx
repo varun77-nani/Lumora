@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { apiRequest } from "../lib/api";
 import { useAppSelector } from "../app/hooks";
+import { Icon, type IconName } from "../components/Icon";
 
 interface Internship {
   _id: string;
@@ -101,17 +103,87 @@ export function CompanyDashboard() {
     queryKey: ["company-internships"],
     queryFn: () => apiRequest<Internship[]>("/internships/mine"),
   });
+  const listingCount = internships.data?.length ?? 0;
+  const publishedCount = internships.data?.filter((item) => item.status === "published").length ?? 0;
+  const draftCount = internships.data?.filter((item) => item.status === "draft").length ?? 0;
+  const closedCount = internships.data?.filter((item) => item.status === "closed").length ?? 0;
+
   return (
     <section className="page-section">
-      <p className="eyebrow">COMPANY DASHBOARD</p>
-      <h1>Welcome, {user?.name}</h1>
-      <p className="muted">Manage internship listings and review applicants.</p>
+      <header className="page-heading">
+        <div>
+          <p className="eyebrow">HIRING WORKSPACE</p>
+          <h1>Welcome, {user?.name.split(" ")[0]}</h1>
+          <p className="muted">Manage your opportunities and keep candidate reviews moving.</p>
+        </div>
+        <Link className="button button-primary" to="/company/internships">Create an internship</Link>
+      </header>
       <div className="metric-grid">
-        <article className="surface-card metric"><span className="muted">Your internships</span><strong>{internships.data?.length ?? "—"}</strong></article>
-        <article className="surface-card metric"><span className="muted">Open listings</span><strong>{internships.data?.filter((item) => item.status === "published").length ?? "—"}</strong></article>
+        <CompanyMetric label="All listings" value={internships.data ? listingCount : "—"} icon="internships" />
+        <CompanyMetric label="Published" value={internships.data ? publishedCount : "—"} icon="overview" />
+        <CompanyMetric label="Drafts" value={internships.data ? draftCount : "—"} icon="applications" />
+        <CompanyMetric label="Closed" value={internships.data ? closedCount : "—"} icon="certificates" />
       </div>
       {internships.isError && <p className="error-message">Could not load company listings.</p>}
+      <div className="dashboard-grid">
+        <article className="surface-card section-card">
+          <div className="section-card-heading">
+            <h2>Recent listings</h2>
+            <Link className="text-link" to="/company/internships">Manage listings</Link>
+          </div>
+          {internships.isLoading && <p className="muted">Loading listings…</p>}
+          {!internships.isLoading && internships.data?.length === 0 && (
+            <p className="empty-state">Your published opportunities and drafts will appear here.</p>
+          )}
+          <div className="data-list">
+            {internships.data?.slice(0, 5).map((internship) => (
+              <div className="data-row" key={internship._id}>
+                <div className="data-row-main">
+                  <strong>{internship.title}</strong>
+                  <span>{internship.domain} · Deadline {new Date(internship.deadline).toLocaleDateString()}</span>
+                </div>
+                <span className={`status-badge${internship.status === "published" ? " success" : internship.status === "draft" ? " warning" : ""}`}>
+                  {internship.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </article>
+        <article className="surface-card section-card">
+          <h2>Hiring workspace</h2>
+          <p className="muted">Your tools for the next stage of hiring are all in one place.</p>
+          <div className="quick-links">
+            <Link className="quick-link" to="/company/applications">
+              <span className="metric-icon"><Icon name="applications" /></span>
+              <span><strong>Review candidates</strong><small>Open applications for your roles</small></span>
+            </Link>
+            <Link className="quick-link" to="/company/allocations">
+              <span className="metric-icon"><Icon name="users" /></span>
+              <span><strong>Manage interns</strong><small>Assignments and mentor access</small></span>
+            </Link>
+          </div>
+        </article>
+      </div>
     </section>
+  );
+}
+
+function CompanyMetric({ label, value, icon }: {
+  label: "All listings" | "Published" | "Drafts" | "Closed";
+  value: string | number;
+  icon: IconName;
+}) {
+  const note = {
+    "All listings": "Across all statuses",
+    Published: "Visible to students",
+    Drafts: "Not yet published",
+    Closed: "No longer active",
+  }[label] ?? "Current workspace";
+  return (
+    <article className="surface-card metric">
+      <div className="metric-copy"><span className="muted">{label}</span><strong>{value}</strong><span className="muted metric-note">{note}</span></div>
+      <span className="metric-icon"><Icon name={icon} /></span>
+    </article>
   );
 }
 
@@ -167,8 +239,13 @@ export function CompanyInternshipsPage() {
 
   return (
     <section className="page-section">
-      <p className="eyebrow">HIRING</p>
-      <h1>Your internships</h1>
+      <header className="page-heading">
+        <div>
+          <p className="eyebrow">HIRING</p>
+          <h1>Your internships</h1>
+          <p className="muted">Create, review, and publish opportunities for your team.</p>
+        </div>
+      </header>
       <div className="two-column">
         <form className="surface-card form" onSubmit={submit}>
           <h2>Create a listing</h2>
@@ -264,8 +341,13 @@ export function CompanyApplicationsPage() {
 
   return (
     <section className="page-section">
-      <p className="eyebrow">CANDIDATES</p>
-      <h1>Applications</h1>
+      <header className="page-heading">
+        <div>
+          <p className="eyebrow">CANDIDATES</p>
+          <h1>Applications</h1>
+          <p className="muted">Review candidate applications and update their progress.</p>
+        </div>
+      </header>
       <label className="select-field">Choose an internship
         <select value={internshipId} onChange={(event) => setInternshipId(event.target.value)}>
           <option value="">Select a listing</option>

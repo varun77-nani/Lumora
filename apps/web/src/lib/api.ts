@@ -24,6 +24,16 @@ export class ApiError extends Error {
   }
 }
 
+async function readJson<T>(response: Response): Promise<T | null> {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) return null;
+  try {
+    return await response.json() as T;
+  } catch {
+    return null;
+  }
+}
+
 async function refreshAccessToken(): Promise<boolean> {
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
@@ -35,7 +45,11 @@ async function refreshAccessToken(): Promise<boolean> {
         setAccessToken(null);
         return false;
       }
-      const result = await response.json() as ApiResponse<{ accessToken: string }>;
+      const result = await readJson<ApiResponse<{ accessToken: string }>>(response);
+      if (!result?.data?.accessToken) {
+        setAccessToken(null);
+        return false;
+      }
       setAccessToken(result.data.accessToken);
       return true;
     })().finally(() => {
@@ -67,7 +81,15 @@ export async function apiRequest<T>(
   }
 
   if (response.status === 204) return undefined as T;
-  const result = await response.json() as { success?: boolean; data?: T; message?: string };
+  const result = await readJson<{ success?: boolean; data?: T; message?: string }>(response);
+  if (!result) {
+    throw new ApiError(
+      response.ok
+        ? "The server returned an invalid response"
+        : `Request failed (${response.status})`,
+      response.status,
+    );
+  }
   if (!response.ok || result.success === false) {
     throw new ApiError(result.message ?? "Request failed", response.status);
   }

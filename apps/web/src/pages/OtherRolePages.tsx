@@ -3,6 +3,7 @@ import { useState } from "react";
 import { publicRoles, type AdminRoleRequest, type PublicRole, type Role, type RoleAuditInfo, type RoleRequestInfo } from "@lumora/shared-types";
 import { apiRequest } from "../lib/api";
 import { useAppSelector } from "../app/hooks";
+import { Icon } from "../components/Icon";
 
 export function MentorDashboard() {
   const { user } = useAppSelector((state) => state.auth);
@@ -12,11 +13,20 @@ export function MentorDashboard() {
   });
   return (
     <section className="page-section">
-      <p className="eyebrow">MENTOR DASHBOARD</p>
-      <h1>Welcome, {user?.name}</h1>
-      <p className="muted">Your assigned interns and work queues will appear here.</p>
+      <header className="page-heading">
+        <div>
+          <p className="eyebrow">MENTOR WORKSPACE</p>
+          <h1>Welcome, {user?.name.split(" ")[0]}</h1>
+          <p className="muted">Your assigned interns and work queues are ready for review.</p>
+        </div>
+      </header>
       {profile.isError && <p className="error-message">Could not load your mentor profile.</p>}
-      {profile.data && <article className="surface-card"><h2>{String(profile.data.designation || "Mentor")}</h2><p>Profile ready</p></article>}
+      {profile.data && (
+        <article className="surface-card mentor-summary">
+          <span className="metric-icon"><Icon name="profile" /></span>
+          <div><h2>{String(profile.data.designation || "Mentor")}</h2><p className="muted">Mentor profile active</p></div>
+        </article>
+      )}
     </section>
   );
 }
@@ -114,8 +124,13 @@ export function AdminDashboard() {
 
   return (
     <section className="page-section">
-      <p className="eyebrow">ADMINISTRATION</p>
-      <h1>Platform overview</h1>
+      <header className="page-heading">
+        <div>
+          <p className="eyebrow">ADMINISTRATION</p>
+          <h1>Platform overview</h1>
+          <p className="muted">Manage access, company verification, and role assignments.</p>
+        </div>
+      </header>
       {(users.isLoading || roleRequests.isLoading || companies.isLoading || mentors.isLoading) && <p>Loading platform records…</p>}
       {(users.isError || roleRequests.isError || companies.isError || mentors.isError) && (
         <p className="error-message" role="alert">Could not load all administrative records.</p>

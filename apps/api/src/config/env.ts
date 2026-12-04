@@ -1,5 +1,8 @@
-import "dotenv/config";
+import { config as loadEnv } from "dotenv";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
+
+loadEnv({ path: fileURLToPath(new URL("../../../../.env", import.meta.url)) });
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -8,6 +11,10 @@ const envSchema = z.object({
   LUMORA_REDIS_URL: z.string().url().default("redis://localhost:6379"),
   LUMORA_JWT_ACCESS_SECRET: z.string().min(32),
   LUMORA_JWT_REFRESH_SECRET: z.string().min(32),
+  LUMORA_TOTP_ENCRYPTION_KEY: z.preprocess(
+    (value) => typeof value === "string" && value.trim() === "" ? undefined : value,
+    z.string().min(32).optional(),
+  ),
   LUMORA_CORS_ORIGINS: z.string().default("http://localhost:5173"),
   LUMORA_COOKIE_SECURE: z.string().default("false"),
   LUMORA_AI_BASE_URL: z.string().url().default("http://localhost:8000"),

@@ -11,6 +11,11 @@ export interface UserDocument extends Document {
   isVerified: boolean;
   status: "active" | "suspended";
   refreshTokenVersion: number;
+  twoFactorEnabled: boolean;
+  twoFactorSecret?: string;
+  twoFactorPendingSecret?: string;
+  twoFactorPendingExpiresAt?: Date;
+  twoFactorLastUsedCounter: number;
 }
 
 const userSchema = new Schema<UserDocument>(
@@ -28,6 +33,11 @@ const userSchema = new Schema<UserDocument>(
     isVerified: { type: Boolean, default: false },
     status: { type: String, enum: ["active", "suspended"], default: "active" },
     refreshTokenVersion: { type: Number, default: 0, select: false },
+    twoFactorEnabled: { type: Boolean, default: false },
+    twoFactorSecret: { type: String, select: false },
+    twoFactorPendingSecret: { type: String, select: false },
+    twoFactorPendingExpiresAt: { type: Date, select: false },
+    twoFactorLastUsedCounter: { type: Number, default: -1, select: false },
   },
   { timestamps: true },
 );
@@ -40,6 +50,10 @@ userSchema.set("toJSON", {
     const {
       passwordHash: _passwordHash,
       refreshTokenVersion: _refreshTokenVersion,
+      twoFactorSecret: _twoFactorSecret,
+      twoFactorPendingSecret: _twoFactorPendingSecret,
+      twoFactorPendingExpiresAt: _twoFactorPendingExpiresAt,
+      twoFactorLastUsedCounter: _twoFactorLastUsedCounter,
       __v: _version,
       ...safeUser
     } = ret;

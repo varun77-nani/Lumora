@@ -10,6 +10,14 @@ import { ensureRoleProfile } from "../users/role-profile.service.js";
 import { approvedRolesFor, resolveActiveRole } from "../users/roles.js";
 import { User } from "../users/model.js";
 import { AppError } from "../../utils/AppError.js";
+import QRCode from "qrcode";
+import {
+  decryptTotpSecret,
+  encryptTotpSecret,
+  generateTotpSecret,
+  getTotpUri,
+  verifyTotpCode,
+} from "./totp.js";
 
 type RegisterInput = z.infer<typeof registerSchema>;
 type LoginInput = z.infer<typeof loginSchema>;
@@ -103,12 +111,22 @@ export async function register(input: RegisterInput) {
 
 export async function login(input: LoginInput) {
   const user = await User.findOne({ email: input.email })
-    .select("+passwordHash +refreshTokenVersion");
+    .select("+passwordHash +refreshTokenVersion +twoFactorSecret");
   if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) {
     throw new AppError(401, "Invalid email or password");
   }
   if (user.status !== "active") {
     throw new AppError(403, "Account is suspended");
+  }
+  if (user.twoFactorEnabled) {
+    return {
+      twoFactorRequired: true as const,
+      challengeToken: jwt.sign(
+        { sub: String(user._id), purpose: "totp-login" },
+        config.LUMORA_JWT_ACCESS_SECRET,
+        { expiresIn: "5m" },
+      ),
+    };
   }
 
   const activeRole = resolveActiveRole(user);
@@ -116,10 +134,141 @@ export async function login(input: LoginInput) {
   const userId = String(user._id);
   const refreshToken = signRefreshToken(userId, user.refreshTokenVersion, activeRole);
   return {
+    twoFactorRequired: false as const,
     user: publicUser(user, activeRole),
     accessToken: signAccessToken(userId, activeRole),
     refreshToken,
   };
+}
+
+export async function completeTwoFactorLogin(challengeToken: string, code: string) {
+  let payload: JwtPayload;
+  try {
+    const verified = jwt.verify(challengeToken, config.LUMORA_JWT_ACCESS_SECRET);
+    if (typeof verified === "string") throw new Error("Invalid challenge");
+    payload = verified;
+  } catch {
+    throw new AppError(401, "Invalid or expired two-factor challenge");
+  }
+  if (typeof payload.sub !== "string" || payload.purpose !== "totp-login") {
+    throw new AppError(401, "Invalid or expired two-factor challenge");
+  }
+
+  const user = await User.findById(payload.sub)
+    .select("+twoFactorSecret +refreshTokenVersion");
+  if (!user || user.status !== "active" || !user.twoFactorEnabled || !user.twoFactorSecret) {
+    throw new AppError(401, "Invalid or expired two-factor challenge");
+  }
+  const counter = verifyTotpCode(decryptTotpSecret(user.twoFactorSecret), code);
+  if (counter === null) throw new AppError(401, "Invalid authentication code");
+
+  const consumed = await User.updateOne(
+    {
+      _id: user._id,
+      twoFactorEnabled: true,
+      twoFactorSecret: user.twoFactorSecret,
+      $or: [
+        { twoFactorLastUsedCounter: { $lt: counter } },
+        { twoFactorLastUsedCounter: { $exists: false } },
+      ],
+    },
+    { $set: { twoFactorLastUsedCounter: counter } },
+  );
+  if (consumed.modifiedCount !== 1) throw new AppError(401, "Authentication code has already been used");
+
+  const activeRole = resolveActiveRole(user);
+  if (!activeRole) throw new AppError(403, "This account has no approved role");
+  const userId = String(user._id);
+  return {
+    user: publicUser(user, activeRole),
+    accessToken: signAccessToken(userId, activeRole),
+    refreshToken: signRefreshToken(userId, user.refreshTokenVersion, activeRole),
+  };
+}
+
+export async function getTwoFactorStatus(userId: string): Promise<{ enabled: boolean }> {
+  const user = await User.findById(userId).select("twoFactorEnabled").lean();
+  if (!user) throw new AppError(404, "Account not found");
+  return { enabled: user.twoFactorEnabled };
+}
+
+export async function startTwoFactorSetup(userId: string, password: string) {
+  const user = await User.findById(userId).select("+passwordHash +twoFactorEnabled");
+  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    throw new AppError(401, "Invalid password");
+  }
+  if (user.twoFactorEnabled) throw new AppError(409, "Two-factor authentication is already enabled");
+
+  const secret = generateTotpSecret();
+  user.set({
+    twoFactorPendingSecret: encryptTotpSecret(secret),
+    twoFactorPendingExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
+  });
+  await user.save();
+  const qrCodeDataUrl = await QRCode.toDataURL(getTotpUri(secret, user.email), { width: 220, margin: 1 });
+  return { secret, qrCodeDataUrl };
+}
+
+export async function enableTwoFactor(userId: string, code: string): Promise<{ enabled: true }> {
+  const user = await User.findById(userId).select("+twoFactorPendingSecret +twoFactorPendingExpiresAt");
+  if (
+    !user?.twoFactorPendingSecret ||
+    !user.twoFactorPendingExpiresAt ||
+    user.twoFactorPendingExpiresAt.getTime() < Date.now()
+  ) {
+    throw new AppError(400, "Start two-factor setup again; the setup has expired");
+  }
+  const counter = verifyTotpCode(decryptTotpSecret(user.twoFactorPendingSecret), code);
+  if (counter === null) throw new AppError(400, "Invalid authentication code");
+
+  user.set({
+    twoFactorEnabled: true,
+    twoFactorSecret: user.twoFactorPendingSecret,
+    twoFactorPendingSecret: undefined,
+    twoFactorPendingExpiresAt: undefined,
+    twoFactorLastUsedCounter: counter,
+  });
+  await user.save();
+  return { enabled: true };
+}
+
+export async function disableTwoFactor(
+  userId: string,
+  password: string,
+  code: string,
+): Promise<{ enabled: false }> {
+  const user = await User.findById(userId)
+    .select("+passwordHash +twoFactorSecret +twoFactorLastUsedCounter");
+  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    throw new AppError(401, "Invalid password");
+  }
+  if (!user.twoFactorEnabled || !user.twoFactorSecret) {
+    throw new AppError(409, "Two-factor authentication is not enabled");
+  }
+  const counter = verifyTotpCode(decryptTotpSecret(user.twoFactorSecret), code);
+  if (counter === null) throw new AppError(400, "Invalid authentication code");
+
+  const disabled = await User.updateOne(
+    {
+      _id: user._id,
+      twoFactorEnabled: true,
+      twoFactorSecret: user.twoFactorSecret,
+      $or: [
+        { twoFactorLastUsedCounter: { $lt: counter } },
+        { twoFactorLastUsedCounter: { $exists: false } },
+      ],
+    },
+    {
+      $set: { twoFactorEnabled: false },
+      $unset: {
+        twoFactorSecret: 1,
+        twoFactorPendingSecret: 1,
+        twoFactorPendingExpiresAt: 1,
+      },
+    },
+  );
+  if (disabled.modifiedCount !== 1) throw new AppError(400, "Authentication code has already been used");
+  return { enabled: false };
 }
 
 export async function refresh(token: string | undefined) {
