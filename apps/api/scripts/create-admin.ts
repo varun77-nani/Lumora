@@ -10,7 +10,8 @@ const credentialsSchema = z.object({
   LUMORA_ADMIN_EMAIL: z.string().email(),
   LUMORA_ADMIN_PASSWORD: z
     .string()
-    .regex(/^\d{6,128}$/, "LUMORA_ADMIN_PASSWORD must be at least six digits"),
+    .min(6, "LUMORA_ADMIN_PASSWORD must be at least six characters")
+    .max(128),
 });
 
 async function createAdmin() {

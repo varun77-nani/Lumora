@@ -35,12 +35,10 @@ export function RegisterPage() {
           <input
             name="password"
             type="password"
-            inputMode="numeric"
             autoComplete="new-password"
             minLength={6}
             maxLength={128}
-            pattern="[0-9]{6,}"
-            title="Enter at least six digits"
+            title="Enter at least six characters"
             required
           />
         </label>
