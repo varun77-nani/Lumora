@@ -13,7 +13,9 @@ const envSchema = z.object({
   LUMORA_AI_BASE_URL: z.string().url().default("http://localhost:8000"),
   LUMORA_AI_INTERNAL_API_KEY: z.string().optional(),
   LUMORA_CLOUDINARY_URL: z.preprocess(
-    (value) => value === "" ? undefined : value,
+    (value) => typeof value === "string" && value.trim() !== ""
+      ? value
+      : process.env.CLOUDINARY_URL || undefined,
     z.string().url().optional(),
   ),
   LUMORA_FRONTEND_URL: z.string().url().default("http://localhost:5173"),
