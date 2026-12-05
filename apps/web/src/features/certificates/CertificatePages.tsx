@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { LogoMark } from "../../components/LogoMark";
+import { ThemeToggle } from "../../components/ThemeToggle";
 import { apiRequest } from "../../lib/api";
 
 interface CertificateItem {
@@ -79,7 +80,10 @@ export function CertificateVerificationPage() {
 
   return (
     <main className="page-section">
-      <Link className="brand" to="/"><LogoMark />Lumora</Link>
+      <div className="verification-header">
+        <Link className="brand" to="/"><LogoMark />Lumora</Link>
+        <ThemeToggle />
+      </div>
       <p className="eyebrow">CERTIFICATE VERIFICATION</p>
       <h1>Verification result</h1>
       {certificate.isLoading && <p>Checking certificate…</p>}

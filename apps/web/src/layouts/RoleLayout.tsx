@@ -7,6 +7,7 @@ import { signOut, switchActiveRole } from "../features/auth/authSlice";
 import { apiRequest } from "../lib/api";
 import { Icon } from "../components/Icon";
 import { LogoMark } from "../components/LogoMark";
+import { ThemeToggle } from "../components/ThemeToggle";
 
 const navigation = {
   student: [
@@ -242,6 +243,7 @@ export function RoleLayout() {
             <p className="topbar-title">{currentTitle}</p>
           </div>
           <div className="topbar-actions">
+            <ThemeToggle />
             <NavLink className="topbar-icon" to={`${basePath}/notifications`} aria-label="Notifications">
               <Icon name="notifications" />
             </NavLink>

@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { LogoMark } from "../components/LogoMark";
+import { ThemeToggle } from "../components/ThemeToggle";
 
 const features = [
   {
@@ -33,6 +34,7 @@ export function HomePage() {
           <a href="#how-it-works">How it helps</a>
         </nav>
         <div className="landing-header-actions">
+          <ThemeToggle />
           <Link className="landing-signin" to="/login">Sign in</Link>
           <Link className="button button-primary" to="/register">Create account</Link>
         </div>

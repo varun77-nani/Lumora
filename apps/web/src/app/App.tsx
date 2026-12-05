@@ -10,6 +10,7 @@ import { connectSocket, disconnectSocket } from "../lib/socket";
 import { getAccessToken } from "../lib/api";
 import { RoleGuard } from "../routes/RoleGuard";
 import { RoleLayout } from "../layouts/RoleLayout";
+import { ThemeProvider } from "../components/ThemeToggle";
 import { HomePage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
 import { RegisterPage } from "../pages/RegisterPage";
@@ -139,7 +140,7 @@ export function App() {
   return (
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>
-        <AppRoutes />
+        <ThemeProvider><AppRoutes /></ThemeProvider>
       </QueryClientProvider>
     </Provider>
   );

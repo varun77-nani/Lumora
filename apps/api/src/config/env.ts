@@ -1,8 +1,11 @@
+import { existsSync } from "node:fs";
 import { config as loadEnv } from "dotenv";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
-loadEnv({ path: fileURLToPath(new URL("../../../../.env", import.meta.url)) });
+const rootEnvPath = fileURLToPath(new URL("../../../../.env", import.meta.url));
+const apiEnvPath = fileURLToPath(new URL("../../.env", import.meta.url));
+loadEnv({ path: existsSync(rootEnvPath) ? rootEnvPath : apiEnvPath });
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
