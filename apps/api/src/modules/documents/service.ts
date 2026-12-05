@@ -8,21 +8,7 @@ import { StudentProfile } from "../students/model.js";
 import { privateDownloadUrl, uploadPrivateAsset, deletePrivateAsset } from "../../integrations/storage.js";
 import { Document } from "./model.js";
 import { AppError } from "../../utils/AppError.js";
-
-const PDF_MIME = "application/pdf";
-const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
-
-function assertFileType(file: Express.Multer.File): void {
-  const isPdf = file.mimetype === PDF_MIME && file.buffer.subarray(0, 5).toString() === "%PDF-";
-  const isDocx = file.mimetype === DOCX_MIME
-    && file.buffer[0] === 0x50
-    && file.buffer[1] === 0x4b
-    && file.buffer.includes(Buffer.from("word/document.xml"));
-  if (!isPdf && !isDocx) {
-    throw new AppError(422, "Upload a valid PDF or DOCX file");
-  }
-}
+import { assertPdfOrDocx, MAX_PRIVATE_FILE_BYTES, sanitizeFileName } from "../../utils/privateFileValidation.js";
 
 async function assertRelatedEntityAccess(
   userId: string,
@@ -63,7 +49,7 @@ export async function upload(
   relatedEntity?: { internshipId?: string; allocationId?: string },
 ) {
   if (!file) throw new AppError(422, "Choose a document to upload");
-  if (file.size < 1 || file.size > MAX_FILE_BYTES) {
+  if (file.size < 1 || file.size > MAX_PRIVATE_FILE_BYTES) {
     throw new AppError(413, "Document must be smaller than 10 MB");
   }
   if (type === "resume" && ownerRole !== "student") {
@@ -72,7 +58,7 @@ export async function upload(
   if (type === "certificate") {
     throw new AppError(422, "Certificates are issued by Lumora and cannot be uploaded");
   }
-  assertFileType(file);
+  assertPdfOrDocx(file);
   await assertRelatedEntityAccess(ownerId, ownerRole, relatedEntity);
 
   const documentId = new Types.ObjectId();
@@ -91,7 +77,7 @@ export async function upload(
       publicId: stored.publicId,
       url: stored.url,
       mimeType: file.mimetype,
-      originalName: file.originalname.replace(/[^\w .()-]/g, "_").slice(0, 255) || "document",
+      originalName: sanitizeFileName(file.originalname),
       sizeBytes: file.size,
       relatedEntity: relatedEntity
         ? {

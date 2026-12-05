@@ -66,6 +66,7 @@ passphrase, especially in shared or deployed environments.
 ## Implemented workflows
 
 - Registration for public roles and native email/password sign-in with
+  optional Firebase Google sign-in for existing accounts with verified email,
   mandatory Google Authenticator TOTP enrollment, six-digit verification on
   subsequent logins, Lumora JWT access tokens, rotating refresh-token cookies,
   role authorization, and rate limits.
@@ -76,7 +77,9 @@ passphrase, especially in shared or deployed environments.
   mentor submission reviews and feedback, attendance, and mentor/student
   evaluations.
 - Notifications through REST and a BullMQ worker; role-authenticated Socket.IO
-  chat and notification events.
+  chat and notification events. Conversation participants can share private
+  PDF/DOCX attachments up to 10 MB with expiring, participant-authorized
+  download links; Cloudinary credentials are required for chat file storage.
 - Role analytics and CSV application reports.
 - Private PDF/DOCX resume upload with owner and company-application access
   checks, asynchronous resume analysis, and expiring download links. Cloudinary
@@ -107,3 +110,14 @@ This is not a production-complete platform. In particular:
 
 Do not treat a feature as complete solely because it appears in the blueprint;
 verify its implementation and tests before relying on it.
+
+### Firebase Google sign-in
+
+Enable the Google provider in Firebase Authentication and add `localhost` to
+the Firebase authorized domains. Set the `VITE_FIREBASE_*` web-app values and
+matching `FIREBASE_PROJECT_ID` in the root `.env`. The API also needs a Firebase
+service account, preferably at
+`apps/api/secrets/firebase-service-account.json` (keep this file out of Git).
+Google sign-in matches an existing Lumora account by its verified email; new
+users must register first. The Google flow still requires Google Authenticator
+enrollment or verification.

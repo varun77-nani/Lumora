@@ -1,5 +1,6 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import { z } from "zod";
 import {
   loginSchema,
   registerSchema,
@@ -83,6 +84,17 @@ authRouter.post(
   validateBody(loginSchema),
   asyncHandler(async (req, res) => {
     const result = await service.login(req.body);
+    res.clearCookie(cookieName, { path: "/api/v1/auth" });
+    res.json({ success: true, data: result });
+  }),
+);
+
+authRouter.post(
+  "/google",
+  authRateLimit,
+  validateBody(z.object({ idToken: z.string().min(1).max(8192) })),
+  asyncHandler(async (req, res) => {
+    const result = await service.loginWithGoogle(req.body.idToken);
     res.clearCookie(cookieName, { path: "/api/v1/auth" });
     res.json({ success: true, data: result });
   }),

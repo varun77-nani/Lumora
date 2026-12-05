@@ -5,7 +5,7 @@ import { apiRequest, setAccessToken } from "../../lib/api";
 type NewAccountRole = Exclude<Role, "admin">;
 interface Credentials { email: string; password: string }
 interface Registration extends Credentials { name: string; role: NewAccountRole }
-type TwoFactorChallenge =
+export type TwoFactorChallenge =
   | { twoFactorRequired: true; challengeToken: string }
   | { twoFactorSetupRequired: true; challengeToken: string };
 interface AuthState {
@@ -54,6 +54,39 @@ export const signIn = createAsyncThunk(
       return result.user;
     } catch (error) {
       return rejectWithValue(error instanceof Error ? error.message : "Unable to sign in");
+    }
+  },
+);
+
+export const signInWithGoogle = createAsyncThunk(
+  "auth/signInWithGoogle",
+  async (idToken: string, { rejectWithValue }) => {
+    try {
+      const result = await apiRequest<{
+        user?: AuthUser;
+        accessToken?: string;
+        twoFactorRequired?: true;
+        twoFactorSetupRequired?: true;
+        challengeToken?: string;
+      }>("/auth/google", {
+        method: "POST",
+        body: JSON.stringify({ idToken }),
+      });
+      if (result.twoFactorRequired && result.challengeToken) {
+        setAccessToken(null);
+        return { twoFactorRequired: true, challengeToken: result.challengeToken } satisfies TwoFactorChallenge;
+      }
+      if (result.twoFactorSetupRequired && result.challengeToken) {
+        setAccessToken(null);
+        return { twoFactorSetupRequired: true, challengeToken: result.challengeToken } satisfies TwoFactorChallenge;
+      }
+      if (!result.user || !result.accessToken) {
+        throw new Error("The server returned an invalid Google sign-in response");
+      }
+      setAccessToken(result.accessToken);
+      return result.user;
+    } catch (error) {
+      return rejectWithValue(error instanceof Error ? error.message : "Unable to sign in with Google");
     }
   },
 );
@@ -157,6 +190,17 @@ const authSlice = createSlice({
       })
       .addCase(signIn.rejected, (state, action) => {
         state.error = String(action.payload ?? action.error.message ?? "Unable to sign in");
+      })
+      .addCase(signInWithGoogle.pending, (state) => { state.error = null; })
+      .addCase(signInWithGoogle.fulfilled, (state, action) => {
+        if ("twoFactorRequired" in action.payload || "twoFactorSetupRequired" in action.payload) {
+          state.user = null;
+        } else {
+          state.user = action.payload;
+        }
+      })
+      .addCase(signInWithGoogle.rejected, (state, action) => {
+        state.error = String(action.payload ?? action.error.message ?? "Unable to sign in with Google");
       })
       .addCase(completeSignIn.pending, (state) => { state.error = null; })
       .addCase(completeSignIn.fulfilled, (state, action) => { state.user = action.payload; })

@@ -8,7 +8,7 @@ import { RoleAssignmentAudit } from "../users/role-audit.model.js";
 import { RoleRequest, type RoleRequestDocument } from "../users/role-request.model.js";
 import { ensureRoleProfile } from "../users/role-profile.service.js";
 import { approvedRolesFor, resolveActiveRole } from "../users/roles.js";
-import { User } from "../users/model.js";
+import { User, type UserDocument } from "../users/model.js";
 import { AppError } from "../../utils/AppError.js";
 import QRCode from "qrcode";
 import {
@@ -18,6 +18,7 @@ import {
   getTotpUri,
   verifyTotpCode,
 } from "./totp.js";
+import { getFirebaseAdminAuth } from "./firebase-admin.js";
 
 type RegisterInput = z.infer<typeof registerSchema>;
 type LoginInput = z.infer<typeof loginSchema>;
@@ -60,6 +61,31 @@ function signRefreshToken(userId: string, refreshTokenVersion: number, role: Rol
     config.LUMORA_JWT_REFRESH_SECRET,
     { expiresIn: refreshTtl },
   );
+}
+
+function loginChallenge(user: UserDocument) {
+  if (user.twoFactorEnabled) {
+    if (!user.twoFactorSecret) {
+      throw new AppError(403, "Authenticator configuration unavailable; contact an administrator");
+    }
+    return {
+      twoFactorRequired: true as const,
+      challengeToken: jwt.sign(
+        { sub: String(user._id), purpose: "totp-login" },
+        config.LUMORA_JWT_ACCESS_SECRET,
+        { expiresIn: "5m" },
+      ),
+    };
+  }
+
+  return {
+    twoFactorSetupRequired: true as const,
+    challengeToken: jwt.sign(
+      { sub: String(user._id), purpose: "totp-setup" },
+      config.LUMORA_JWT_ACCESS_SECRET,
+      { expiresIn: "10m" },
+    ),
+  };
 }
 
 function roleRequestInfo(request: RoleRequestDocument): RoleRequestInfo {
@@ -105,33 +131,35 @@ export async function register(input: RegisterInput) {
 
 export async function login(input: LoginInput) {
   const user = await User.findOne({ email: input.email.toLowerCase() })
-    .select("+passwordHash +refreshTokenVersion +twoFactorSecret");
+    .select("+passwordHash +twoFactorSecret");
   if (!user?.passwordHash || !(await bcrypt.compare(input.password, user.passwordHash))) {
     throw new AppError(401, "Invalid email or password");
   }
   if (user.status !== "active") throw new AppError(403, "Account is suspended");
-  if (user.twoFactorEnabled) {
-    if (!user.twoFactorSecret) {
-      throw new AppError(403, "Authenticator configuration unavailable; contact an administrator");
-    }
-    return {
-      twoFactorRequired: true as const,
-      challengeToken: jwt.sign(
-        { sub: String(user._id), purpose: "totp-login" },
-        config.LUMORA_JWT_ACCESS_SECRET,
-        { expiresIn: "5m" },
-      ),
-    };
+  return loginChallenge(user);
+}
+
+export async function loginWithGoogle(idToken: string) {
+  const firebaseAuth = getFirebaseAdminAuth();
+  let identity: Awaited<ReturnType<typeof firebaseAuth.verifyIdToken>>;
+  try {
+    identity = await firebaseAuth.verifyIdToken(idToken);
+  } catch {
+    throw new AppError(401, "Google sign-in could not be verified");
+  }
+  if (
+    identity.firebase?.sign_in_provider !== "google.com"
+    || !identity.email
+    || identity.email_verified !== true
+  ) {
+    throw new AppError(401, "Use a Google account with a verified email address");
   }
 
-  return {
-    twoFactorSetupRequired: true as const,
-    challengeToken: jwt.sign(
-      { sub: String(user._id), purpose: "totp-setup" },
-      config.LUMORA_JWT_ACCESS_SECRET,
-      { expiresIn: "10m" },
-    ),
-  };
+  const user = await User.findOne({ email: identity.email.toLowerCase() })
+    .select("+twoFactorSecret");
+  if (!user) throw new AppError(404, "No Lumora account matches this Google account. Register first.");
+  if (user.status !== "active") throw new AppError(403, "Account is suspended");
+  return loginChallenge(user);
 }
 
 export async function completeTwoFactorLogin(challengeToken: string, code: string) {

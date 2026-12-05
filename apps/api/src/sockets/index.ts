@@ -21,6 +21,13 @@ export function emitToUser(userId: string, event: string, payload: unknown): voi
   }
 }
 
+export function emitChatMessage(conversationId: string, message: unknown): void {
+  const event = { conversationId, message };
+  for (const namespace of Object.values(roleNamespaces)) {
+    namespace.to(`conversation:${conversationId}`).emit("message:new", event);
+  }
+}
+
 export function initSocket(server: import("node:http").Server): void {
   io = new Server(server, {
     cors: { origin: config.LUMORA_CORS_ORIGINS.split(",").map((origin) => origin.trim()), credentials: true },
@@ -98,13 +105,7 @@ export function initSocket(server: import("node:http").Server): void {
             user.id,
             parsed.data.content,
           );
-          const event = {
-            conversationId: parsed.data.conversationId,
-            message,
-          };
-          for (const target of Object.values(roleNamespaces)) {
-            target.to(`conversation:${parsed.data.conversationId}`).emit("message:new", event);
-          }
+          emitChatMessage(parsed.data.conversationId, message);
         } catch (error) {
           console.error("Could not send chat message", error);
           socket.emit("chat:error", { message: "Message could not be sent" });

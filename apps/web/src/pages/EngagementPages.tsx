@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Role } from "@lumora/shared-types";
 import { useAppSelector } from "../app/hooks";
@@ -7,8 +7,14 @@ import { getSocket } from "../lib/socket";
 
 interface Participant { _id: string; name: string; role: Role }
 interface Conversation { _id: string; title?: string; participants: Participant[]; lastMessageAt?: string }
-interface ChatMessage { _id: string; senderId: string; content: string; createdAt: string }
-interface AllocationContact { studentId?: Participant; mentorId?: Participant }
+interface ChatAttachment { _id: string; originalName: string; mimeType: string; sizeBytes: number }
+interface ChatMessage {
+  _id: string;
+  senderId: string;
+  content: string;
+  createdAt: string;
+  attachments?: ChatAttachment[];
+}
 interface NotificationItem {
   _id: string;
   title: string;
@@ -25,20 +31,18 @@ export function ChatPage() {
   const [recipientId, setRecipientId] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const conversations = useQuery({
     queryKey: ["conversations"],
     queryFn: () => apiRequest<Conversation[]>("/conversations"),
   });
-  const allocationPath = user?.role === "student"
-    ? "/allocations/me"
-    : user?.role === "mentor"
-      ? "/allocations/mentor/me"
-      : "/allocations/company/me";
   const contacts = useQuery({
     queryKey: ["chat-contacts", user?.role],
-    enabled: user?.role !== "admin",
-    queryFn: () => apiRequest<AllocationContact[]>(allocationPath),
+    enabled: Boolean(user),
+    queryFn: () => apiRequest<Participant[]>("/conversations/contacts"),
   });
   const messages = useQuery({
     queryKey: ["conversation-messages", selectedId],
@@ -54,6 +58,7 @@ export function ChatPage() {
     const onMessage = (event: { conversationId: string }) => {
       if (event.conversationId === selectedId) {
         void queryClient.invalidateQueries({ queryKey: ["conversation-messages", selectedId] });
+        void queryClient.invalidateQueries({ queryKey: ["conversations"] });
       }
     };
     const onError = (event: { message?: string }) => setError(event.message ?? "Message could not be sent.");
@@ -65,10 +70,7 @@ export function ChatPage() {
     };
   }, [selectedId, queryClient]);
 
-  const peer = contacts.data?.map((allocation) =>
-    user?.role === "student" ? allocation.mentorId : allocation.studentId,
-  ).filter((item): item is Participant => Boolean(item)) ?? [];
-  const uniquePeers = [...new Map(peer.map((item) => [item._id, item])).values()];
+  const uniquePeers = contacts.data ?? [];
 
   async function startConversation() {
     setError("");
@@ -78,6 +80,7 @@ export function ChatPage() {
         body: JSON.stringify({ participantIds: [recipientId] }),
       });
       setSelectedId(conversation._id);
+      setRecipientId("");
       await queryClient.invalidateQueries({ queryKey: ["conversations"] });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not start conversation.");
@@ -86,8 +89,31 @@ export function ChatPage() {
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedId || !message.trim()) return;
+    if (!selectedId || (!message.trim() && !selectedFile) || uploading) return;
     setError("");
+    if (selectedFile) {
+      setUploading(true);
+      try {
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+        formData.append("content", message.trim());
+        await apiRequest(`/conversations/${selectedId}/messages/attachments`, {
+          method: "POST",
+          body: formData,
+        });
+        setMessage("");
+        setSelectedFile(null);
+        if (fileInput.current) fileInput.current.value = "";
+        await queryClient.invalidateQueries({ queryKey: ["conversation-messages", selectedId] });
+        await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "Could not upload the attachment.");
+      } finally {
+        setUploading(false);
+      }
+      return;
+    }
+
     const content = message.trim();
     const socket = getSocket();
     if (socket?.connected) {
@@ -107,6 +133,49 @@ export function ChatPage() {
     }
   }
 
+  async function downloadAttachment(messageId: string, attachmentId: string) {
+    setError("");
+    const downloadWindow = window.open("about:blank", "_blank");
+    try {
+      const result = await apiRequest<{ url: string }>(
+        `/conversations/${selectedId}/messages/${messageId}/attachments/${attachmentId}/download`,
+      );
+      if (downloadWindow) {
+        downloadWindow.opener = null;
+        downloadWindow.location.href = result.url;
+      } else {
+        window.location.assign(result.url);
+      }
+    } catch (reason) {
+      downloadWindow?.close();
+      setError(reason instanceof Error ? reason.message : "Could not download the attachment.");
+    }
+  }
+
+  function chooseFile(file: File | undefined) {
+    if (!file) return;
+    const allowedTypes = [
+      "application/pdf",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ];
+    if (!allowedTypes.includes(file.type)) {
+      setSelectedFile(null);
+      setError("Choose a PDF or DOCX file.");
+      if (fileInput.current) fileInput.current.value = "";
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setSelectedFile(null);
+      setError("Chat files must be 10 MB or smaller.");
+      if (fileInput.current) fileInput.current.value = "";
+      return;
+    }
+    setError("");
+    setSelectedFile(file);
+  }
+
+  const activeConversation = conversations.data?.find((item) => item._id === selectedId);
+
   return (
     <section className="page-section">
       <p className="eyebrow">REAL-TIME MESSAGING</p>
@@ -120,6 +189,11 @@ export function ChatPage() {
               {uniquePeers.map((contact) => <option value={contact._id} key={contact._id}>{contact.name}</option>)}
             </select>
             <button className="button button-secondary" disabled={!recipientId} onClick={() => void startConversation()}>Start chat</button>
+            {contacts.isLoading && <p className="muted">Loading contacts…</p>}
+            {contacts.isError && <p className="error-message">Could not load chat contacts.</p>}
+            {!contacts.isLoading && !contacts.isError && uniquePeers.length === 0 && (
+              <p className="muted">No eligible contacts yet. Chat becomes available when you have an application or active allocation.</p>
+            )}
           </div>
           <h2>Conversations</h2>
           {conversations.isLoading && <p className="muted">Loading…</p>}
@@ -145,17 +219,54 @@ export function ChatPage() {
                 {messages.isLoading && <p className="muted">Loading messages…</p>}
                 {messages.data?.map((item) => (
                   <article className={item.senderId === user?.id ? "message own-message" : "message"} key={item._id}>
-                    <p>{item.content}</p>
+                    <strong className="message-sender">
+                      {item.senderId === user?.id
+                        ? "You"
+                        : activeConversation?.participants.find((participant) => participant._id === item.senderId)?.name ?? "Participant"}
+                    </strong>
+                    {item.content && <p>{item.content}</p>}
+                    {item.attachments?.map((attachment) => (
+                      <button
+                        className="chat-attachment"
+                        key={attachment._id}
+                        type="button"
+                        onClick={() => void downloadAttachment(item._id, attachment._id)}
+                      >
+                        <span>{attachment.originalName}</span>
+                        <small>{(attachment.sizeBytes / (1024 * 1024)).toFixed(2)} MB · Download</small>
+                      </button>
+                    ))}
                     <time>{new Date(item.createdAt).toLocaleString()}</time>
                   </article>
                 ))}
                 {messages.data?.length === 0 && <p className="muted">No messages yet. Send the first one.</p>}
               </div>
-              <form className="search-form" onSubmit={sendMessage}>
+              <form className="search-form chat-composer" onSubmit={sendMessage}>
                 <label className="visually-hidden" htmlFor="chat-message">Message</label>
                 <input id="chat-message" value={message} onChange={(event) => setMessage(event.target.value)} maxLength={5000} placeholder="Write a message" />
-                <button className="button button-primary">Send</button>
+                <label className="button button-secondary chat-file-button" htmlFor="chat-file">Attach PDF/DOCX</label>
+                <input
+                  ref={fileInput}
+                  className="visually-hidden"
+                  id="chat-file"
+                  type="file"
+                  accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  onChange={(event) => chooseFile(event.target.files?.[0])}
+                />
+                <button className="button button-primary" disabled={uploading || (!message.trim() && !selectedFile)}>
+                  {uploading ? "Uploading…" : selectedFile ? "Send file" : "Send"}
+                </button>
               </form>
+              {selectedFile && (
+                <p className="chat-file-selection">
+                  Attached: {selectedFile.name}
+                  <button type="button" className="button button-quiet" onClick={() => {
+                    setSelectedFile(null);
+                    if (fileInput.current) fileInput.current.value = "";
+                  }}>Remove</button>
+                </p>
+              )}
+              <p className="muted chat-file-note">Share one PDF or DOCX file, up to 10 MB.</p>
             </>
           )}
           {error && <p className="error-message" role="alert">{error}</p>}

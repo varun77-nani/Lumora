@@ -23,14 +23,21 @@ export function getFirebaseAdminAuth(): Auth {
 
   let credentials: unknown;
 
-  try {
-    const serviceAccountPath = fileURLToPath(
-      new URL("../../../secrets/firebase-service-account.json", import.meta.url),
-    );
-
-    credentials = JSON.parse(readFileSync(serviceAccountPath, "utf8"));
-  } catch {
-    throw new AppError(500, "Firebase service-account file could not be loaded");
+  if (config.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    try {
+      credentials = JSON.parse(config.FIREBASE_SERVICE_ACCOUNT_JSON);
+    } catch {
+      throw new AppError(500, "Firebase service-account JSON is invalid");
+    }
+  } else {
+    try {
+      const serviceAccountPath = fileURLToPath(
+        new URL("../../../secrets/firebase-service-account.json", import.meta.url),
+      );
+      credentials = JSON.parse(readFileSync(serviceAccountPath, "utf8"));
+    } catch {
+      throw new AppError(500, "Firebase service-account file could not be loaded");
+    }
   }
 
   const parsed = serviceAccountSchema.safeParse(credentials);

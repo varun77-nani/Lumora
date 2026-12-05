@@ -1,13 +1,18 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import type { AuthUser } from "@lumora/shared-types";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import {
   completeSignIn,
   completeTwoFactorEnrollment,
   signIn,
+  signInWithGoogle,
+  type TwoFactorChallenge,
 } from "../features/auth/authSlice";
 import { LogoMark } from "../components/LogoMark";
 import { apiRequest } from "../lib/api";
+import { getFirebaseAuth, isFirebaseConfigured } from "../lib/firebase";
 import type { ReactNode } from "react";
 
 type LoginStep =
@@ -26,6 +31,32 @@ export function LoginPage() {
   const [notice, setNotice] = useState((location.state as { notice?: string } | null)?.notice ?? null);
 
   if (user) return <Navigate to={`/${user.role}`} replace />;
+
+  async function finishSignIn(result: AuthUser | TwoFactorChallenge) {
+    if ("twoFactorRequired" in result) {
+      setStep({ mode: "verify", challengeToken: result.challengeToken });
+      return;
+    }
+    if ("twoFactorSetupRequired" in result) {
+      const setup = await apiRequest<{ secret: string; qrCodeDataUrl: string }>(
+        "/auth/login/2fa/setup",
+        {
+          method: "POST",
+          body: JSON.stringify({ challengeToken: result.challengeToken }),
+        },
+        false,
+      );
+      setStep({
+        mode: "enroll",
+        challengeToken: result.challengeToken,
+        secret: setup.secret,
+        qrCodeDataUrl: setup.qrCodeDataUrl,
+      });
+      return;
+    }
+    const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+    navigate(from ?? `/${result.role}`, { replace: true });
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -63,32 +94,34 @@ export function LoginPage() {
         password: String(form.get("password") ?? ""),
       }));
       if (signIn.fulfilled.match(result)) {
-        if ("twoFactorRequired" in result.payload) {
-          setStep({ mode: "verify", challengeToken: result.payload.challengeToken });
-          return;
-        }
-        if ("twoFactorSetupRequired" in result.payload) {
-          const setup = await apiRequest<{ secret: string; qrCodeDataUrl: string }>(
-            "/auth/login/2fa/setup",
-            {
-              method: "POST",
-              body: JSON.stringify({ challengeToken: result.payload.challengeToken }),
-            },
-            false,
-          );
-          setStep({
-            mode: "enroll",
-            challengeToken: result.payload.challengeToken,
-            secret: setup.secret,
-            qrCodeDataUrl: setup.qrCodeDataUrl,
-          });
-          return;
-        }
-        const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-        navigate(from ?? `/${result.payload.role}`, { replace: true });
+        await finishSignIn(result.payload);
       }
     } catch (submitError) {
       setFormError(submitError instanceof Error ? submitError.message : "Unable to sign in");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function continueWithGoogle() {
+    setFormError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      if (!isFirebaseConfigured()) {
+        throw new Error("Google sign-in is not configured. Set the VITE_FIREBASE_* values in the root .env file.");
+      }
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      const credential = await signInWithPopup(getFirebaseAuth(), provider);
+      const result = await dispatch(signInWithGoogle(await credential.user.getIdToken()));
+      if (signInWithGoogle.fulfilled.match(result)) {
+        await finishSignIn(result.payload);
+      } else {
+        setFormError(String(result.payload ?? result.error.message ?? "Unable to sign in with Google"));
+      }
+    } catch (reason) {
+      setFormError(reason instanceof Error ? reason.message : "Unable to sign in with Google");
     } finally {
       setBusy(false);
     }
@@ -131,6 +164,22 @@ export function LoginPage() {
         <button className="button button-primary" disabled={busy}>
           {busy ? "Please wait…" : isEnrollment ? "Verify and finish setup" : isVerifying ? "Verify and sign in" : "Sign in"}
         </button>
+        {step.mode === "credentials" && (
+          <>
+            <div className="auth-divider"><span>or</span></div>
+            <button
+              className="button button-secondary"
+              type="button"
+              disabled={busy || !isFirebaseConfigured()}
+              onClick={() => void continueWithGoogle()}
+            >
+              Continue with Google
+            </button>
+            {!isFirebaseConfigured() && (
+              <p className="form-note">Configure the Firebase web app values in the root .env file to enable Google sign-in.</p>
+            )}
+          </>
+        )}
         {step.mode !== "credentials"
           ? <button
             className="button button-quiet"
