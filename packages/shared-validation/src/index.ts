@@ -27,9 +27,29 @@ export const twoFactorLoginSchema = z.object({
   code: z.string().regex(/^\d{6}$/),
 });
 
-export const twoFactorChallengeSchema = z.object({
-  challengeToken: z.string().min(1).max(2048),
+export const twoFactorCodeSchema = z.object({
+  code: z.string().regex(/^\d{6}$/),
 });
+
+const twoFactorIdentityFields = {
+  password: z.string().min(1).max(128).optional(),
+  idToken: z.string().min(1).max(8192).optional(),
+};
+
+function hasOneIdentityMethod(input: { password?: string; idToken?: string }): boolean {
+  return Boolean(input.password) !== Boolean(input.idToken);
+}
+
+export const twoFactorEnrollmentSchema = z.object(twoFactorIdentityFields)
+  .strict()
+  .refine(hasOneIdentityMethod, "Provide either a password or a Google identity token");
+
+export const twoFactorDisableSchema = z.object({
+  ...twoFactorIdentityFields,
+  code: z.string().regex(/^\d{6}$/),
+})
+  .strict()
+  .refine(hasOneIdentityMethod, "Provide either a password or a Google identity token");
 
 export const roleRequestSchema = z.object({
   role: z.enum(publicRoles),

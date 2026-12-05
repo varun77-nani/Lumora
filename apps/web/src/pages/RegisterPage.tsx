@@ -35,7 +35,7 @@ export function RegisterPage() {
     if (registerAccount.fulfilled.match(result)) {
       navigate("/login", {
         replace: true,
-        state: { notice: "Account created. Sign in to set up Google Authenticator." },
+        state: { notice: "Account created. Sign in to continue to Lumora." },
       });
     }
   }
