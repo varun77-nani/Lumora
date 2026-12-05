@@ -5,7 +5,9 @@ import { apiRequest, setAccessToken } from "../../lib/api";
 type NewAccountRole = Exclude<Role, "admin">;
 interface Credentials { email: string; password: string }
 interface Registration extends Credentials { name: string; role: NewAccountRole }
-interface TwoFactorChallenge { twoFactorRequired: true; challengeToken: string }
+type TwoFactorChallenge =
+  | { twoFactorRequired: true; challengeToken: string }
+  | { twoFactorSetupRequired: true; challengeToken: string };
 interface AuthState {
   user: AuthUser | null;
   status: "loading" | "ready";
@@ -31,6 +33,7 @@ export const signIn = createAsyncThunk(
         user?: AuthUser;
         accessToken?: string;
         twoFactorRequired?: true;
+        twoFactorSetupRequired?: true;
         challengeToken?: string;
       }>("/auth/login", {
         method: "POST",
@@ -40,7 +43,13 @@ export const signIn = createAsyncThunk(
         setAccessToken(null);
         return { twoFactorRequired: true, challengeToken: result.challengeToken } satisfies TwoFactorChallenge;
       }
-      if (!result.user || !result.accessToken) throw new Error("The server returned an invalid login response");
+      if (result.twoFactorSetupRequired && result.challengeToken) {
+        setAccessToken(null);
+        return { twoFactorSetupRequired: true, challengeToken: result.challengeToken } satisfies TwoFactorChallenge;
+      }
+      if (!result.user || !result.accessToken) {
+        throw new Error("The server returned an invalid login response");
+      }
       setAccessToken(result.accessToken);
       return result.user;
     } catch (error) {
@@ -65,16 +74,32 @@ export const completeSignIn = createAsyncThunk(
   },
 );
 
+export const completeTwoFactorEnrollment = createAsyncThunk(
+  "auth/completeTwoFactorEnrollment",
+  async (challenge: { challengeToken: string; code: string }, { rejectWithValue }) => {
+    try {
+      const result = await apiRequest<{ user: AuthUser; accessToken: string }>("/auth/login/2fa/setup/complete", {
+        method: "POST",
+        body: JSON.stringify(challenge),
+      });
+      setAccessToken(result.accessToken);
+      return result.user;
+    } catch (error) {
+      return rejectWithValue(error instanceof Error ? error.message : "Unable to complete authenticator setup");
+    }
+  },
+);
+
 export const registerAccount = createAsyncThunk(
   "auth/register",
   async (account: Registration, { rejectWithValue }) => {
     try {
-      const result = await apiRequest<{ user: AuthUser; accessToken: string }>("/auth/register", {
+      const result = await apiRequest<{ created: true }>("/auth/register", {
         method: "POST",
         body: JSON.stringify(account),
       });
-      setAccessToken(result.accessToken);
-      return result.user;
+      setAccessToken(null);
+      return result.created;
     } catch (error) {
       return rejectWithValue(error instanceof Error ? error.message : "Unable to create account");
     }
@@ -124,7 +149,7 @@ const authSlice = createSlice({
       })
       .addCase(signIn.pending, (state) => { state.error = null; })
       .addCase(signIn.fulfilled, (state, action) => {
-        if ("twoFactorRequired" in action.payload) {
+        if ("twoFactorRequired" in action.payload || "twoFactorSetupRequired" in action.payload) {
           state.user = null;
         } else {
           state.user = action.payload;
@@ -138,8 +163,13 @@ const authSlice = createSlice({
       .addCase(completeSignIn.rejected, (state, action) => {
         state.error = String(action.payload ?? action.error.message ?? "Unable to verify authentication code");
       })
+      .addCase(completeTwoFactorEnrollment.pending, (state) => { state.error = null; })
+      .addCase(completeTwoFactorEnrollment.fulfilled, (state, action) => { state.user = action.payload; })
+      .addCase(completeTwoFactorEnrollment.rejected, (state, action) => {
+        state.error = String(action.payload ?? action.error.message ?? "Unable to complete authenticator setup");
+      })
       .addCase(registerAccount.pending, (state) => { state.error = null; })
-      .addCase(registerAccount.fulfilled, (state, action) => { state.user = action.payload; })
+      .addCase(registerAccount.fulfilled, (state) => { state.user = null; })
       .addCase(registerAccount.rejected, (state, action) => {
         state.error = String(action.payload ?? action.error.message ?? "Unable to register");
       })

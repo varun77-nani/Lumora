@@ -1,0 +1,41 @@
+{
+  "generatedOnPlatform": "win32",
+  "projectType": "webapp",
+  "setup": [
+    {
+      "command": "pnpm",
+      "args": ["install", "--frozen-lockfile"],
+      "timeoutSeconds": 600
+    }
+  ],
+  "assertions": [
+    {
+      "name": "workspace-build",
+      "kind": "process",
+      "command": "pnpm",
+      "args": ["-r", "build"],
+      "verificationMethod": "exit-code",
+      "expected": "0",
+      "timeoutSeconds": 600
+    },
+    {
+      "name": "tests-pass",
+      "kind": "process",
+      "command": "pnpm",
+      "args": ["--filter", "@lumora/api", "test"],
+      "verificationMethod": "test-results",
+      "expected": "0",
+      "timeoutSeconds": 300
+    },
+    {
+      "name": "web-login-route",
+      "kind": "http-probe",
+      "startCommand": "pnpm",
+      "startArgs": ["--filter", "@lumora/web", "dev", "--", "--port", "5173", "--strictPort"],
+      "url": "http://localhost:5173/login",
+      "verificationMethod": "http-status",
+      "expected": "200",
+      "timeoutSeconds": 120
+    }
+  ]
+}

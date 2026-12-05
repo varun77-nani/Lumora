@@ -5,7 +5,7 @@ import { roles, type Role } from "@lumora/shared-types";
 export interface UserDocument extends Document {
   name: string;
   email: string;
-  passwordHash: string;
+  passwordHash?: string;
   role: Role;
   roles: Role[];
   isVerified: boolean;
@@ -22,7 +22,7 @@ const userSchema = new Schema<UserDocument>(
   {
     name: { type: String, required: true, trim: true, maxlength: 120 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-    passwordHash: { type: String, required: true, select: false },
+    passwordHash: { type: String, required: false, select: false },
     role: { type: String, enum: roles, required: true, index: true },
     roles: {
       type: [{ type: String, enum: roles }],

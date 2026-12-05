@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Icon } from "../components/Icon";
+import { LogoMark } from "../components/LogoMark";
 
 const features = [
   {
@@ -24,7 +25,7 @@ export function HomePage() {
     <main className="landing-page">
       <header className="landing-header">
         <a className="brand" href="/">
-          <span className="brand-mark" aria-hidden="true">L</span>
+          <LogoMark />
           <span>Lumora</span>
         </a>
         <nav className="landing-nav" aria-label="Main navigation">
@@ -58,7 +59,7 @@ export function HomePage() {
           <div className="preview-window">
             <div className="preview-topbar">
               <span className="preview-brand">
-                <span className="preview-brand-mark">L</span>
+                <LogoMark className="preview-brand-mark" />
                 Lumora
               </span>
               <span className="preview-context">Student workspace</span>
@@ -136,7 +137,7 @@ export function HomePage() {
 
       <footer className="landing-footer">
         <a className="brand" href="/">
-          <span className="brand-mark" aria-hidden="true">L</span>
+          <LogoMark />
           <span>Lumora</span>
         </a>
         <span>One workspace for the internship journey.</span>

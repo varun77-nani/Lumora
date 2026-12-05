@@ -16,13 +16,21 @@ test("registration accepts public roles and rejects admin self-registration", ()
   assert.equal(student.success, true);
 
   for (const password of ["12345"]) {
-    assert.equal(registerSchema.safeParse({
+    const result = registerSchema.safeParse({
       name: "Sam Student",
       email: "sam@example.com",
       password,
       role: "student",
-    }).success, false);
+    });
+    assert.equal(result.success, false);
+    assert.match(result.error.issues[0].message, /at least six characters/);
   }
+  assert.equal(registerSchema.safeParse({
+    name: "Sam Student",
+    email: "sam@example.com",
+    password: "abcdef",
+    role: "student",
+  }).success, true);
   assert.equal(registerSchema.safeParse({
     name: "Sam Student",
     email: "sam@example.com",

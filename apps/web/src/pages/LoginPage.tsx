@@ -1,8 +1,19 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
-import { completeSignIn, signIn } from "../features/auth/authSlice";
+import {
+  completeSignIn,
+  completeTwoFactorEnrollment,
+  signIn,
+} from "../features/auth/authSlice";
+import { LogoMark } from "../components/LogoMark";
+import { apiRequest } from "../lib/api";
 import type { ReactNode } from "react";
+
+type LoginStep =
+  | { mode: "credentials" }
+  | { mode: "verify"; challengeToken: string }
+  | { mode: "enroll"; challengeToken: string; secret: string; qrCodeDataUrl: string };
 
 export function LoginPage() {
   const dispatch = useAppDispatch();
@@ -10,49 +21,103 @@ export function LoginPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
-  const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  const [step, setStep] = useState<LoginStep>({ mode: "credentials" });
+  const [formError, setFormError] = useState<string | null>(null);
+  const [notice, setNotice] = useState((location.state as { notice?: string } | null)?.notice ?? null);
 
   if (user) return <Navigate to={`/${user.role}`} replace />;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    setFormError(null);
+    setNotice(null);
     setBusy(true);
-    const result = challengeToken
-      ? await dispatch(completeSignIn({
-        challengeToken,
-        code: String(form.get("code") ?? ""),
-      }))
-      : await dispatch(signIn({
+    try {
+      if (step.mode === "verify") {
+        const result = await dispatch(completeSignIn({
+          challengeToken: step.challengeToken,
+          code: String(form.get("code") ?? ""),
+        }));
+        if (completeSignIn.fulfilled.match(result)) {
+          const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+          navigate(from ?? `/${result.payload.role}`, { replace: true });
+        }
+        return;
+      }
+
+      if (step.mode === "enroll") {
+        const result = await dispatch(completeTwoFactorEnrollment({
+          challengeToken: step.challengeToken,
+          code: String(form.get("code") ?? ""),
+        }));
+        if (completeTwoFactorEnrollment.fulfilled.match(result)) {
+          const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+          navigate(from ?? `/${result.payload.role}`, { replace: true });
+        }
+        return;
+      }
+
+      const result = await dispatch(signIn({
         email: String(form.get("email") ?? ""),
         password: String(form.get("password") ?? ""),
       }));
-    setBusy(false);
-    if (signIn.fulfilled.match(result)) {
-      if ("twoFactorRequired" in result.payload) {
-        setChallengeToken(result.payload.challengeToken);
-        return;
+      if (signIn.fulfilled.match(result)) {
+        if ("twoFactorRequired" in result.payload) {
+          setStep({ mode: "verify", challengeToken: result.payload.challengeToken });
+          return;
+        }
+        if ("twoFactorSetupRequired" in result.payload) {
+          const setup = await apiRequest<{ secret: string; qrCodeDataUrl: string }>(
+            "/auth/login/2fa/setup",
+            {
+              method: "POST",
+              body: JSON.stringify({ challengeToken: result.payload.challengeToken }),
+            },
+            false,
+          );
+          setStep({
+            mode: "enroll",
+            challengeToken: result.payload.challengeToken,
+            secret: setup.secret,
+            qrCodeDataUrl: setup.qrCodeDataUrl,
+          });
+          return;
+        }
+        const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+        navigate(from ?? `/${result.payload.role}`, { replace: true });
       }
-      const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-      navigate(from ?? `/${result.payload.role}`, { replace: true });
-    }
-    if (completeSignIn.fulfilled.match(result)) {
-      const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-      navigate(from ?? `/${result.payload.role}`, { replace: true });
+    } catch (submitError) {
+      setFormError(submitError instanceof Error ? submitError.message : "Unable to sign in");
+    } finally {
+      setBusy(false);
     }
   }
 
+  const isEnrollment = step.mode === "enroll";
+  const isVerifying = step.mode === "verify";
+
   return (
     <AuthFrame
-      title={challengeToken ? "Verify your identity" : "Welcome back"}
-      subtitle={challengeToken
-        ? "Enter the 6-digit code from your authenticator app."
-        : "Sign in to continue to Lumora."}
+      title={isEnrollment ? "Set up Google Authenticator" : isVerifying ? "Verify your identity" : "Welcome back"}
+      subtitle={isEnrollment
+        ? "Scan the QR code with Google Authenticator, then enter its current 6-digit code."
+        : isVerifying
+          ? "Enter the current 6-digit code from Google Authenticator."
+          : "Sign in to continue to Lumora."}
     >
       <form className="form" onSubmit={submit}>
-        {challengeToken ? (
+        {notice && step.mode === "credentials" && <p className="success-message" role="status">{notice}</p>}
+        {isEnrollment && (
+          <div className="login-setup">
+            <img className="totp-qr" src={step.qrCodeDataUrl} alt="Google Authenticator setup QR code" />
+            <p className="form-note">Scan with Google Authenticator, or enter this setup key manually:</p>
+            <code className="totp-secret">{step.secret}</code>
+          </div>
+        )}
+        {step.mode !== "credentials" ? (
           <label>
-            Authentication code
+            Google Authenticator code
             <input name="code" type="text" inputMode="numeric" autoComplete="one-time-code"
               pattern="[0-9]{6}" maxLength={6} required autoFocus />
           </label>
@@ -62,12 +127,22 @@ export function LoginPage() {
             <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
           </>
         )}
-        {error && <p className="error-message" role="alert">{error}</p>}
+        {(formError ?? error) && <p className="error-message" role="alert">{formError ?? error}</p>}
         <button className="button button-primary" disabled={busy}>
-          {busy ? "Please wait…" : challengeToken ? "Verify and sign in" : "Sign in"}
+          {busy ? "Please wait…" : isEnrollment ? "Verify and finish setup" : isVerifying ? "Verify and sign in" : "Sign in"}
         </button>
-        {challengeToken
-          ? <button className="button button-quiet" type="button" onClick={() => setChallengeToken(null)}>Back to sign in</button>
+        {step.mode !== "credentials"
+          ? <button
+            className="button button-quiet"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setStep({ mode: "credentials" });
+              setFormError(null);
+            }}
+          >
+            Back to sign in
+          </button>
           : <p className="form-note">New to Lumora? <Link to="/register">Create an account</Link></p>}
       </form>
     </AuthFrame>
@@ -84,7 +159,7 @@ export function AuthFrame({ title, subtitle, children }: {
       <div className="auth-layout">
         <aside className="auth-aside">
           <a className="brand" href="/">
-            <span className="brand-mark">L</span>
+            <LogoMark />
             <span>Lumora</span>
           </a>
           <div className="auth-aside-copy">
@@ -100,7 +175,7 @@ export function AuthFrame({ title, subtitle, children }: {
         </aside>
         <section className="auth-card">
           <a className="brand auth-mobile-brand" href="/">
-            <span className="brand-mark">L</span>
+            <LogoMark />
             <span>Lumora</span>
           </a>
           <h1>{title}</h1>
