@@ -6,7 +6,9 @@ import {
   registerSchema,
   roleRequestSchema,
   switchRoleSchema,
-  twoFactorChallengeSchema,
+  twoFactorCodeSchema,
+  twoFactorDisableSchema,
+  twoFactorEnrollmentSchema,
   twoFactorLoginSchema,
 } from "@lumora/shared-validation";
 import { authenticate } from "../../middleware/authenticate.js";
@@ -22,6 +24,12 @@ const authRateLimit = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
+const twoFactorRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 function setRefreshCookie(res: import("express").Response, token: string): void {
   res.cookie(cookieName, token, {
@@ -31,6 +39,19 @@ function setRefreshCookie(res: import("express").Response, token: string): void 
     path: "/api/v1/auth",
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
+}
+
+function sendAuthenticationResult(
+  res: import("express").Response,
+  result: Awaited<ReturnType<typeof service.login>>,
+): void {
+  if ("refreshToken" in result) {
+    const { refreshToken, ...data } = result;
+    setRefreshCookie(res, refreshToken);
+    res.json({ success: true, data });
+    return;
+  }
+  res.json({ success: true, data: result });
 }
 
 authRouter.post(
@@ -85,7 +106,7 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     const result = await service.login(req.body);
     res.clearCookie(cookieName, { path: "/api/v1/auth" });
-    res.json({ success: true, data: result });
+    sendAuthenticationResult(res, result);
   }),
 );
 
@@ -96,35 +117,50 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     const result = await service.loginWithGoogle(req.body.idToken);
     res.clearCookie(cookieName, { path: "/api/v1/auth" });
-    res.json({ success: true, data: result });
+    sendAuthenticationResult(res, result);
   }),
 );
 
 authRouter.post(
-  "/login/2fa/setup",
-  authRateLimit,
-  validateBody(twoFactorChallengeSchema),
+  "/2fa/setup",
+  twoFactorRateLimit,
+  authenticate,
+  validateBody(twoFactorEnrollmentSchema),
   asyncHandler(async (req, res) => {
-    res.json({
-      success: true,
-      data: await service.beginTwoFactorEnrollment(req.body.challengeToken),
-    });
+    const enrollment = await service.beginTwoFactorEnrollment(req.user!.id, req.body);
+    res.json({ success: true, data: enrollment });
   }),
 );
 
 authRouter.post(
-  "/login/2fa/setup/complete",
-  authRateLimit,
-  validateBody(twoFactorLoginSchema),
+  "/2fa/setup/complete",
+  twoFactorRateLimit,
+  authenticate,
+  validateBody(twoFactorCodeSchema),
   asyncHandler(async (req, res) => {
-    const result = await service.completeTwoFactorEnrollment(req.body.challengeToken, req.body.code);
-    setRefreshCookie(res, result.refreshToken);
-    res.json({ success: true, data: { user: result.user, accessToken: result.accessToken } });
+    const result = await service.completeTwoFactorEnrollment(req.user!.id, req.user!.role, req.body.code);
+    const { refreshToken, ...data } = result;
+    setRefreshCookie(res, refreshToken);
+    res.json({ success: true, data });
+  }),
+);
+
+authRouter.post(
+  "/2fa/disable",
+  twoFactorRateLimit,
+  authenticate,
+  validateBody(twoFactorDisableSchema),
+  asyncHandler(async (req, res) => {
+    const result = await service.disableTwoFactor(req.user!.id, req.user!.role, req.body);
+    const { refreshToken, ...data } = result;
+    setRefreshCookie(res, refreshToken);
+    res.json({ success: true, data });
   }),
 );
 
 authRouter.post(
   "/login/2fa",
+  twoFactorRateLimit,
   authRateLimit,
   validateBody(twoFactorLoginSchema),
   asyncHandler(async (req, res) => {

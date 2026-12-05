@@ -1,8 +1,14 @@
-import "dotenv/config";
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
+import { existsSync } from "node:fs";
+import { config as loadEnv } from "dotenv";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { User } from "../src/modules/users/model.js";
+
+const rootEnvPath = fileURLToPath(new URL("../../../.env", import.meta.url));
+const apiEnvPath = fileURLToPath(new URL("../.env", import.meta.url));
+loadEnv({ path: existsSync(rootEnvPath) ? rootEnvPath : apiEnvPath });
 
 const credentialsSchema = z.object({
   LUMORA_MONGO_URI: z.string().min(1),

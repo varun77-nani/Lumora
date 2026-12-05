@@ -51,9 +51,10 @@ AI-powered API requests also require a reachable AI service and its shared key.
 
 Public registration does not allow the `admin` role. New public accounts and
 admin accounts created with this script require passwords of at least six
-characters (up to 128). With MongoDB available, provide `LUMORA_ADMIN_NAME`,
-`LUMORA_ADMIN_EMAIL`, and a unique `LUMORA_ADMIN_PASSWORD` in the process
-environment, then run:
+characters (up to 128). The script loads the MongoDB URI from the repository-root `.env`,
+so it uses the same database as the API. With MongoDB available, provide
+`LUMORA_ADMIN_NAME`, `LUMORA_ADMIN_EMAIL`, and a unique
+`LUMORA_ADMIN_PASSWORD` in the process environment, then run:
 
 ```powershell
 corepack pnpm --filter @lumora/api admin:create
@@ -67,9 +68,9 @@ passphrase, especially in shared or deployed environments.
 
 - Registration for public roles and native email/password sign-in with
   optional Firebase Google sign-in for existing accounts with verified email,
-  mandatory Google Authenticator TOTP enrollment, six-digit verification on
-  subsequent logins, Lumora JWT access tokens, rotating refresh-token cookies,
-  role authorization, and rate limits.
+  optional Google Authenticator TOTP enrollment from account security settings,
+  six-digit verification on sign-ins only when enabled, Lumora JWT access
+  tokens, rotating refresh-token cookies, role authorization, and rate limits.
 - Student and company profiles; internship draft creation, company verification
   and publishing, public search, application submission, and company review.
 - Allocation of selected applicants, mentor assignment by an administrator,
