@@ -1,4 +1,3 @@
-<!-- <<<<<<< HEAD
 # Lumora
 
 Lumora is a role-based internship management platform for students, companies,
@@ -28,7 +27,8 @@ Requirements: Node.js 20+, Corepack/pnpm 9, Python 3.11+, MongoDB, and Redis.
 1. Copy `.env.example` to `.env` and replace both JWT secret placeholders with
    independent random values of at least 32 characters. Set the AI internal key
    to the same value in the API and AI service. Never use the example values in
-   a deployed environment.
+   a deployed environment. Set `LUMORA_TOTP_ENCRYPTION_KEY` to a separate
+   random value of at least 32 characters in deployed environments.
 2. Install JavaScript dependencies: `corepack pnpm install`.
 3. Build the shared workspace packages once: `corepack pnpm build`.
 4. Start MongoDB and Redis locally, then run `corepack pnpm dev` for the web app
@@ -60,14 +60,15 @@ corepack pnpm --filter @lumora/api admin:create
 ```
 
 The command hashes the password and creates one active, verified administrator.
-It refuses to overwrite an existing account. Short passwords are easier to
-guess; use a long mixed-character passphrase, especially in shared or deployed
-environments. Existing accounts can still sign in with their current passwords.
+It refuses to overwrite an existing account. Use a long mixed-character
+passphrase, especially in shared or deployed environments.
 
 ## Implemented workflows
 
-- Registration and login for public roles, JWT access tokens, rotating
-  refresh-token cookies, role authorization, and rate-limited auth endpoints.
+- Registration for public roles and native email/password sign-in with
+  mandatory Google Authenticator TOTP enrollment, six-digit verification on
+  subsequent logins, Lumora JWT access tokens, rotating refresh-token cookies,
+  role authorization, and rate limits.
 - Student and company profiles; internship draft creation, company verification
   and publishing, public search, application submission, and company review.
 - Allocation of selected applicants, mentor assignment by an administrator,
@@ -106,6 +107,3 @@ This is not a production-complete platform. In particular:
 
 Do not treat a feature as complete solely because it appears in the blueprint;
 verify its implementation and tests before relying on it.
-=======
-# Lumora
->>>>>>> 32754809245bd8f4095f181e610022f9a03ddcae -->

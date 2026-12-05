@@ -100,25 +100,20 @@ export async function register(input: RegisterInput) {
     });
   }
 
-  const userId = String(user._id);
-  const refreshToken = signRefreshToken(userId, user.refreshTokenVersion, "student");
-  return {
-    user: publicUser(user, "student"),
-    accessToken: signAccessToken(userId, "student"),
-    refreshToken,
-  };
+  return { created: true as const };
 }
 
 export async function login(input: LoginInput) {
-  const user = await User.findOne({ email: input.email })
+  const user = await User.findOne({ email: input.email.toLowerCase() })
     .select("+passwordHash +refreshTokenVersion +twoFactorSecret");
-  if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) {
+  if (!user?.passwordHash || !(await bcrypt.compare(input.password, user.passwordHash))) {
     throw new AppError(401, "Invalid email or password");
   }
-  if (user.status !== "active") {
-    throw new AppError(403, "Account is suspended");
-  }
+  if (user.status !== "active") throw new AppError(403, "Account is suspended");
   if (user.twoFactorEnabled) {
+    if (!user.twoFactorSecret) {
+      throw new AppError(403, "Authenticator configuration unavailable; contact an administrator");
+    }
     return {
       twoFactorRequired: true as const,
       challengeToken: jwt.sign(
@@ -129,15 +124,13 @@ export async function login(input: LoginInput) {
     };
   }
 
-  const activeRole = resolveActiveRole(user);
-  if (!activeRole) throw new AppError(403, "This account has no approved role");
-  const userId = String(user._id);
-  const refreshToken = signRefreshToken(userId, user.refreshTokenVersion, activeRole);
   return {
-    twoFactorRequired: false as const,
-    user: publicUser(user, activeRole),
-    accessToken: signAccessToken(userId, activeRole),
-    refreshToken,
+    twoFactorSetupRequired: true as const,
+    challengeToken: jwt.sign(
+      { sub: String(user._id), purpose: "totp-setup" },
+      config.LUMORA_JWT_ACCESS_SECRET,
+      { expiresIn: "10m" },
+    ),
   };
 }
 
@@ -155,7 +148,7 @@ export async function completeTwoFactorLogin(challengeToken: string, code: strin
   }
 
   const user = await User.findById(payload.sub)
-    .select("+twoFactorSecret +refreshTokenVersion");
+    .select("+twoFactorSecret +refreshTokenVersion +twoFactorLastUsedCounter");
   if (!user || user.status !== "active" || !user.twoFactorEnabled || !user.twoFactorSecret) {
     throw new AppError(401, "Invalid or expired two-factor challenge");
   }
@@ -174,7 +167,9 @@ export async function completeTwoFactorLogin(challengeToken: string, code: strin
     },
     { $set: { twoFactorLastUsedCounter: counter } },
   );
-  if (consumed.modifiedCount !== 1) throw new AppError(401, "Authentication code has already been used");
+  if (consumed.modifiedCount !== 1) {
+    throw new AppError(401, "Authentication code has already been used");
+  }
 
   const activeRole = resolveActiveRole(user);
   if (!activeRole) throw new AppError(403, "This account has no approved role");
@@ -192,11 +187,25 @@ export async function getTwoFactorStatus(userId: string): Promise<{ enabled: boo
   return { enabled: user.twoFactorEnabled };
 }
 
-export async function startTwoFactorSetup(userId: string, password: string) {
-  const user = await User.findById(userId).select("+passwordHash +twoFactorEnabled");
-  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-    throw new AppError(401, "Invalid password");
+function verifyTwoFactorSetupChallenge(challengeToken: string): string {
+  let payload: JwtPayload;
+  try {
+    const verified = jwt.verify(challengeToken, config.LUMORA_JWT_ACCESS_SECRET);
+    if (typeof verified === "string") throw new Error("Invalid challenge");
+    payload = verified;
+  } catch {
+    throw new AppError(401, "Invalid or expired authenticator setup");
   }
+  if (typeof payload.sub !== "string" || payload.purpose !== "totp-setup") {
+    throw new AppError(401, "Invalid or expired authenticator setup");
+  }
+  return payload.sub;
+}
+
+export async function beginTwoFactorEnrollment(challengeToken: string) {
+  const userId = verifyTwoFactorSetupChallenge(challengeToken);
+  const user = await User.findById(userId).select("+twoFactorEnabled");
+  if (!user || user.status !== "active") throw new AppError(401, "Account unavailable");
   if (user.twoFactorEnabled) throw new AppError(409, "Two-factor authentication is already enabled");
 
   const secret = generateTotpSecret();
@@ -209,10 +218,15 @@ export async function startTwoFactorSetup(userId: string, password: string) {
   return { secret, qrCodeDataUrl };
 }
 
-export async function enableTwoFactor(userId: string, code: string): Promise<{ enabled: true }> {
-  const user = await User.findById(userId).select("+twoFactorPendingSecret +twoFactorPendingExpiresAt");
+export async function completeTwoFactorEnrollment(challengeToken: string, code: string) {
+  const userId = verifyTwoFactorSetupChallenge(challengeToken);
+  const user = await User.findById(userId)
+    .select("+refreshTokenVersion +twoFactorPendingSecret +twoFactorPendingExpiresAt +twoFactorLastUsedCounter");
   if (
-    !user?.twoFactorPendingSecret ||
+    !user ||
+    user.status !== "active" ||
+    user.twoFactorEnabled ||
+    !user.twoFactorPendingSecret ||
     !user.twoFactorPendingExpiresAt ||
     user.twoFactorPendingExpiresAt.getTime() < Date.now()
   ) {
@@ -221,54 +235,37 @@ export async function enableTwoFactor(userId: string, code: string): Promise<{ e
   const counter = verifyTotpCode(decryptTotpSecret(user.twoFactorPendingSecret), code);
   if (counter === null) throw new AppError(400, "Invalid authentication code");
 
-  user.set({
-    twoFactorEnabled: true,
-    twoFactorSecret: user.twoFactorPendingSecret,
-    twoFactorPendingSecret: undefined,
-    twoFactorPendingExpiresAt: undefined,
-    twoFactorLastUsedCounter: counter,
-  });
-  await user.save();
-  return { enabled: true };
-}
-
-export async function disableTwoFactor(
-  userId: string,
-  password: string,
-  code: string,
-): Promise<{ enabled: false }> {
-  const user = await User.findById(userId)
-    .select("+passwordHash +twoFactorSecret +twoFactorLastUsedCounter");
-  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-    throw new AppError(401, "Invalid password");
-  }
-  if (!user.twoFactorEnabled || !user.twoFactorSecret) {
-    throw new AppError(409, "Two-factor authentication is not enabled");
-  }
-  const counter = verifyTotpCode(decryptTotpSecret(user.twoFactorSecret), code);
-  if (counter === null) throw new AppError(400, "Invalid authentication code");
-
-  const disabled = await User.updateOne(
+  const enabled = await User.updateOne(
     {
       _id: user._id,
-      twoFactorEnabled: true,
-      twoFactorSecret: user.twoFactorSecret,
-      $or: [
-        { twoFactorLastUsedCounter: { $lt: counter } },
-        { twoFactorLastUsedCounter: { $exists: false } },
-      ],
+      twoFactorEnabled: false,
+      twoFactorPendingSecret: user.twoFactorPendingSecret,
+      twoFactorPendingExpiresAt: { $gt: new Date() },
     },
     {
-      $set: { twoFactorEnabled: false },
+      $set: {
+        twoFactorEnabled: true,
+        twoFactorSecret: user.twoFactorPendingSecret,
+        twoFactorLastUsedCounter: counter,
+      },
       $unset: {
-        twoFactorSecret: 1,
         twoFactorPendingSecret: 1,
         twoFactorPendingExpiresAt: 1,
       },
     },
   );
-  if (disabled.modifiedCount !== 1) throw new AppError(400, "Authentication code has already been used");
-  return { enabled: false };
+  if (enabled.modifiedCount !== 1) {
+    throw new AppError(401, "Authenticator setup has expired or was already completed");
+  }
+
+  const activeRole = resolveActiveRole(user);
+  if (!activeRole) throw new AppError(403, "This account has no approved role");
+  const id = String(user._id);
+  return {
+    user: publicUser(user, activeRole),
+    accessToken: signAccessToken(id, activeRole),
+    refreshToken: signRefreshToken(id, user.refreshTokenVersion, activeRole),
+  };
 }
 
 export async function refresh(token: string | undefined) {
@@ -291,7 +288,9 @@ export async function refresh(token: string | undefined) {
   if (!user || user.status !== "active" || user.refreshTokenVersion !== payload.ver) {
     throw new AppError(401, "Refresh token has been revoked");
   }
-
+  if (!user.twoFactorEnabled) {
+    throw new AppError(401, "Complete authenticator setup before continuing");
+  }
   const activeRole = resolveActiveRole(user, payload.role);
   if (!activeRole) throw new AppError(401, "Refresh token role is no longer approved");
   user.refreshTokenVersion += 1;

@@ -26,10 +26,10 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
     }
 
     const user = await User.findById(payload.sub)
-      .select("_id email role roles status")
+      .select("_id email role roles status twoFactorEnabled")
       .lean();
     const activeRole = user && resolveActiveRole(user, payload.role);
-    if (!user || user.status !== "active" || !activeRole) {
+    if (!user || user.status !== "active" || !user.twoFactorEnabled || !activeRole) {
       throw new AppError(401, "Account unavailable");
     }
 

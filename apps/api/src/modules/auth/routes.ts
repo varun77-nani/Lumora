@@ -5,10 +5,8 @@ import {
   registerSchema,
   roleRequestSchema,
   switchRoleSchema,
-  twoFactorCodeSchema,
-  twoFactorDisableSchema,
+  twoFactorChallengeSchema,
   twoFactorLoginSchema,
-  twoFactorSetupSchema,
 } from "@lumora/shared-validation";
 import { authenticate } from "../../middleware/authenticate.js";
 import { validateBody } from "../../middleware/validate.js";
@@ -40,8 +38,8 @@ authRouter.post(
   validateBody(registerSchema),
   asyncHandler(async (req, res) => {
     const result = await service.register(req.body);
-    setRefreshCookie(res, result.refreshToken);
-    res.status(201).json({ success: true, data: { user: result.user, accessToken: result.accessToken } });
+    res.clearCookie(cookieName, { path: "/api/v1/auth" });
+    res.status(201).json({ success: true, data: result });
   }),
 );
 
@@ -85,16 +83,31 @@ authRouter.post(
   validateBody(loginSchema),
   asyncHandler(async (req, res) => {
     const result = await service.login(req.body);
-    if (result.twoFactorRequired) {
-      res.clearCookie(cookieName, { path: "/api/v1/auth" });
-      res.json({ success: true, data: result });
-      return;
-    }
-    setRefreshCookie(res, result.refreshToken);
+    res.clearCookie(cookieName, { path: "/api/v1/auth" });
+    res.json({ success: true, data: result });
+  }),
+);
+
+authRouter.post(
+  "/login/2fa/setup",
+  authRateLimit,
+  validateBody(twoFactorChallengeSchema),
+  asyncHandler(async (req, res) => {
     res.json({
       success: true,
-      data: { user: result.user, accessToken: result.accessToken },
+      data: await service.beginTwoFactorEnrollment(req.body.challengeToken),
     });
+  }),
+);
+
+authRouter.post(
+  "/login/2fa/setup/complete",
+  authRateLimit,
+  validateBody(twoFactorLoginSchema),
+  asyncHandler(async (req, res) => {
+    const result = await service.completeTwoFactorEnrollment(req.body.challengeToken, req.body.code);
+    setRefreshCookie(res, result.refreshToken);
+    res.json({ success: true, data: { user: result.user, accessToken: result.accessToken } });
   }),
 );
 
@@ -114,39 +127,6 @@ authRouter.get(
   authenticate,
   asyncHandler(async (req, res) => {
     res.json({ success: true, data: await service.getTwoFactorStatus(req.user!.id) });
-  }),
-);
-
-authRouter.post(
-  "/2fa/setup",
-  authenticate,
-  authRateLimit,
-  validateBody(twoFactorSetupSchema),
-  asyncHandler(async (req, res) => {
-    res.json({ success: true, data: await service.startTwoFactorSetup(req.user!.id, req.body.password) });
-  }),
-);
-
-authRouter.post(
-  "/2fa/enable",
-  authenticate,
-  authRateLimit,
-  validateBody(twoFactorCodeSchema),
-  asyncHandler(async (req, res) => {
-    res.json({ success: true, data: await service.enableTwoFactor(req.user!.id, req.body.code) });
-  }),
-);
-
-authRouter.post(
-  "/2fa/disable",
-  authenticate,
-  authRateLimit,
-  validateBody(twoFactorDisableSchema),
-  asyncHandler(async (req, res) => {
-    res.json({
-      success: true,
-      data: await service.disableTwoFactor(req.user!.id, req.body.password, req.body.code),
-    });
   }),
 );
 

@@ -4,7 +4,7 @@ import { documentTypes, publicRoles, roles } from "@lumora/shared-types";
 export const registerSchema = z.object({
   name: z.string().trim().min(2).max(120),
   email: z.string().trim().email().max(254),
-  password: z.string().min(6).max(128),
+  password: z.string().min(6, "Password must be at least six characters").max(128),
   role: z.enum(publicRoles).default("student"),
 });
 
@@ -18,17 +18,8 @@ export const twoFactorLoginSchema = z.object({
   code: z.string().regex(/^\d{6}$/),
 });
 
-export const twoFactorSetupSchema = z.object({
-  password: z.string().min(1).max(128),
-});
-
-export const twoFactorCodeSchema = z.object({
-  code: z.string().regex(/^\d{6}$/),
-});
-
-export const twoFactorDisableSchema = z.object({
-  password: z.string().min(1).max(128),
-  code: z.string().regex(/^\d{6}$/),
+export const twoFactorChallengeSchema = z.object({
+  challengeToken: z.string().min(1).max(2048),
 });
 
 export const roleRequestSchema = z.object({

@@ -18,6 +18,14 @@ const envSchema = z.object({
     (value) => typeof value === "string" && value.trim() === "" ? undefined : value,
     z.string().min(32).optional(),
   ),
+  FIREBASE_PROJECT_ID: z.preprocess(
+    (value) => typeof value === "string" && value.trim() === "" ? undefined : value,
+    z.string().min(1).optional(),
+  ),
+  FIREBASE_SERVICE_ACCOUNT_JSON: z.preprocess(
+    (value) => typeof value === "string" && value.trim() === "" ? undefined : value,
+    z.string().min(1).optional(),
+  ),
   LUMORA_CORS_ORIGINS: z.string().default("http://localhost:5173"),
   LUMORA_COOKIE_SECURE: z.string().default("false"),
   LUMORA_AI_BASE_URL: z.string().url().default("http://localhost:8000"),

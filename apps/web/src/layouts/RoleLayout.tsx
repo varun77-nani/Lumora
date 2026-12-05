@@ -6,6 +6,7 @@ import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { signOut, switchActiveRole } from "../features/auth/authSlice";
 import { apiRequest } from "../lib/api";
 import { Icon } from "../components/Icon";
+import { LogoMark } from "../components/LogoMark";
 
 const navigation = {
   student: [
@@ -122,7 +123,7 @@ export function RoleLayout() {
       {navigationOpen && <button className="mobile-overlay" aria-label="Close navigation" onClick={() => setNavigationOpen(false)} />}
       <aside className="sidebar">
         <a className="brand sidebar-brand" href={basePath}>
-          <span className="brand-mark">L</span>
+          <LogoMark />
           <span className="brand-word">Lumora</span>
         </a>
         <div className="profile-card">
