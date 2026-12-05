@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { apiRequest } from "../lib/api";
 import { useAppSelector } from "../app/hooks";
 import { Icon, type IconName } from "../components/Icon";
+import { StudentProfileForm, type StudentProfile } from "./StudentProfileForm";
 
 interface Internship {
   _id: string;
@@ -208,17 +209,37 @@ export function StudentDashboard() {
 
 export function StudentInternshipsPage() {
   const [query, setQuery] = useState("");
+  const [domain, setDomain] = useState("");
   const [location, setLocation] = useState("");
   const [mode, setMode] = useState("");
+  const [durationMonths, setDurationMonths] = useState("");
   const [minimumStipend, setMinimumStipend] = useState("");
   const [skill, setSkill] = useState("");
   const [sort, setSort] = useState("latest");
+  const [page, setPage] = useState(1);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const params = new URLSearchParams({ page: String(page), limit: "20", sort });
+  if (query.trim()) params.set("search", query.trim());
+  if (domain.trim()) params.set("domain", domain.trim());
+  if (location.trim()) params.set("location", location.trim());
+  if (mode) params.set("mode", mode);
+  if (durationMonths) params.set("durationMonths", durationMonths);
+  if (minimumStipend) params.set("minimumStipend", minimumStipend);
+  if (skill.trim()) params.set("skill", skill.trim());
+  const searchParams = params.toString();
   const internships = useQuery({
-    queryKey: ["internships"],
-    queryFn: () => apiRequest<Internship[]>("/internships?limit=100"),
+    queryKey: ["internships", searchParams],
+    queryFn: () => apiRequest<Internship[]>(`/internships?${searchParams}`),
+  });
+  const nextParams = new URLSearchParams(searchParams);
+  nextParams.set("page", String(page + 1));
+  const nextSearchParams = nextParams.toString();
+  const nextPage = useQuery({
+    queryKey: ["internships", nextSearchParams],
+    queryFn: () => apiRequest<Internship[]>(`/internships?${nextSearchParams}`),
+    enabled: internships.data?.length === 20,
   });
 
   async function apply(internshipId: string) {
@@ -235,20 +256,7 @@ export function StudentInternshipsPage() {
     }
   }
 
-  const filteredInternships = (internships.data ?? [])
-    .filter((internship) => {
-      const searchText = `${internship.title} ${internship.domain} ${internship.description} ${internship.requiredSkills.join(" ")}`.toLowerCase();
-      const matchesQuery = !query.trim() || searchText.includes(query.trim().toLowerCase());
-      const matchesLocation = !location || (internship.location ?? "").toLowerCase().includes(location.toLowerCase());
-      const matchesMode = !mode || internship.mode === mode;
-      const matchesStipend = !minimumStipend || (internship.stipendAmount ?? 0) >= Number(minimumStipend);
-      const matchesSkill = !skill || internship.requiredSkills.some((required) => required.toLowerCase().includes(skill.toLowerCase()));
-      return matchesQuery && matchesLocation && matchesMode && matchesStipend && matchesSkill;
-    })
-    .sort((left, right) => {
-      if (sort === "stipend") return (right.stipendAmount ?? 0) - (left.stipendAmount ?? 0);
-      return new Date(right.createdAt ?? 0).getTime() - new Date(left.createdAt ?? 0).getTime();
-    });
+  const filteredInternships = internships.data ?? [];
 
   return (
     <section className="page-section">
@@ -263,15 +271,19 @@ export function StudentInternshipsPage() {
       <div className="filter-bar">
         <label className="filter-control filter-search">
           <span>Search roles and skills</span>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Try design, data, or React" />
+          <input value={query} maxLength={160} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Try design, data, or React" />
+        </label>
+        <label className="filter-control">
+          <span>Domain (exact)</span>
+          <input value={domain} maxLength={120} onChange={(event) => { setDomain(event.target.value); setPage(1); }} placeholder="Any domain" />
         </label>
         <label className="filter-control">
           <span>Location</span>
-          <input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Any location" />
+          <input value={location} maxLength={160} onChange={(event) => { setLocation(event.target.value); setPage(1); }} placeholder="Any location" />
         </label>
         <label className="filter-control">
           <span>Work arrangement</span>
-          <select value={mode} onChange={(event) => setMode(event.target.value)}>
+          <select value={mode} onChange={(event) => { setMode(event.target.value); setPage(1); }}>
             <option value="">All arrangements</option>
             <option value="remote">Remote</option>
             <option value="hybrid">Hybrid</option>
@@ -279,8 +291,12 @@ export function StudentInternshipsPage() {
           </select>
         </label>
         <label className="filter-control">
+          <span>Duration in months (exact)</span>
+          <input type="number" min={1} max={36} step={1} value={durationMonths} onChange={(event) => { setDurationMonths(event.target.value); setPage(1); }} placeholder="Any duration" />
+        </label>
+        <label className="filter-control">
           <span>Minimum stipend</span>
-          <select value={minimumStipend} onChange={(event) => setMinimumStipend(event.target.value)}>
+          <select value={minimumStipend} onChange={(event) => { setMinimumStipend(event.target.value); setPage(1); }}>
             <option value="">Any stipend</option>
             <option value="5000">₹5,000+</option>
             <option value="10000">₹10,000+</option>
@@ -289,11 +305,11 @@ export function StudentInternshipsPage() {
         </label>
         <label className="filter-control">
           <span>Required skill</span>
-          <input value={skill} onChange={(event) => setSkill(event.target.value)} placeholder="e.g. TypeScript" />
+          <input value={skill} maxLength={80} onChange={(event) => { setSkill(event.target.value); setPage(1); }} placeholder="e.g. TypeScript" />
         </label>
         <label className="filter-control">
           <span>Sort by</span>
-          <select value={sort} onChange={(event) => setSort(event.target.value)}>
+          <select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}>
             <option value="latest">Latest</option>
             <option value="stipend">Highest stipend</option>
           </select>
@@ -314,7 +330,7 @@ export function StudentInternshipsPage() {
                 <span>{internship.location || "Location not specified"}</span>
                 <span>{internship.mode === "onsite" ? "On-site" : internship.mode === "hybrid" ? "Hybrid" : "Remote"}</span>
                 <span>{internship.durationMonths ? `${internship.durationMonths} months` : "Duration not specified"}</span>
-                <span>{internship.stipendAmount ? `₹${internship.stipendAmount.toLocaleString("en-IN")} / month` : "Stipend not specified"}</span>
+                <span>{internship.stipendAmount != null ? `₹${internship.stipendAmount.toLocaleString("en-IN")} / month` : "Stipend not specified"}</span>
                 <span>Apply by {new Date(internship.deadline).toLocaleDateString()}</span>
               </div>
               <div className="skill-tags">
@@ -336,10 +352,16 @@ export function StudentInternshipsPage() {
             </div>
           </article>
         ))}
-        {!internships.isLoading && filteredInternships.length === 0 && (
+        {!internships.isLoading && !internships.isError && filteredInternships.length === 0 && (
           <p className="empty-state">No internships match those filters. Try broadening your search.</p>
         )}
       </div>
+      {nextPage.isError && <p className="error-message">Could not check the next page. <button type="button" onClick={() => void nextPage.refetch()}>Try again</button></p>}
+      <nav aria-label="Internship pages">
+        <button className="button button-secondary" disabled={page === 1 || internships.isFetching} onClick={() => setPage((current) => current - 1)}>Previous</button>
+        <span> Page {page} </span>
+        <button className="button button-secondary" disabled={internships.isFetching || filteredInternships.length < 20 || nextPage.isFetching || !nextPage.data?.length} onClick={() => setPage((current) => current + 1)}>Next</button>
+      </nav>
     </section>
   );
 }
@@ -445,7 +467,7 @@ export function StudentProfilePage() {
   const [uploading, setUploading] = useState(false);
   const profile = useQuery({
     queryKey: ["student-profile"],
-    queryFn: () => apiRequest<Record<string, unknown>>("/students/me"),
+    queryFn: () => apiRequest<StudentProfile>("/students/me"),
   });
 
   async function uploadResume(event: FormEvent<HTMLFormElement>) {
@@ -486,6 +508,7 @@ export function StudentProfilePage() {
       </header>
       {profile.isLoading && <p>Loading profile…</p>}
       {profile.isError && <p className="error-message">Could not load your profile.</p>}
+      {profile.data && <StudentProfileForm profile={profile.data} email={user?.email} />}
       {profile.data && (
         <div className="surface-card">
           <p><strong>College:</strong> {String(profile.data.college || "Not added")}</p>

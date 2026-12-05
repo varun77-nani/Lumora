@@ -1,10 +1,10 @@
 import { Router } from "express";
-import { studentProfileSchema } from "@lumora/shared-validation";
 import { authenticate, authorizeRoles } from "../../middleware/authenticate.js";
 import { validateBody } from "../../middleware/validate.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { AppError } from "../../utils/AppError.js";
 import { StudentProfile } from "./model.js";
+import { studentProfileUpdateSchema } from "./validation.js";
 
 export const studentRouter = Router();
 
@@ -23,11 +23,12 @@ studentRouter.put(
   "/me",
   authenticate,
   authorizeRoles("student"),
-  validateBody(studentProfileSchema),
+  validateBody(studentProfileUpdateSchema),
   asyncHandler(async (req, res) => {
     const update = { ...req.body };
     if (update.skills) {
-      update.skills = update.skills.map((name: string) => ({ name, level: "intermediate" }));
+      update.skills = update.skills.map((skill: string | { name: string; level: string }) =>
+        typeof skill === "string" ? { name: skill, level: "intermediate" } : skill);
     }
     const profile = await StudentProfile.findOneAndUpdate(
       { userId: req.user!.id },

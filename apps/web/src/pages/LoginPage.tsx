@@ -159,6 +159,7 @@ export function LoginPage() {
           <>
             <label>Email<input name="email" type="email" autoComplete="email" required /></label>
             <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
+            <p className="form-note"><Link to="/forgot-password">Forgot password?</Link></p>
           </>
         )}
         {(formError ?? error) && <p className="error-message" role="alert">{formError ?? error}</p>}

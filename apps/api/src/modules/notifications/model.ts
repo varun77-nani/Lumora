@@ -6,6 +6,7 @@ export interface NotificationDocument extends Document {
   title: string;
   body: string;
   entityRef?: { kind: string; id: Types.ObjectId };
+  reminderKey?: string;
   isRead: boolean;
   createdAt: Date;
 }
@@ -25,9 +26,14 @@ const notificationSchema = new Schema<NotificationDocument>(
       id: { type: Schema.Types.ObjectId },
     },
     isRead: { type: Boolean, default: false, index: true },
+    reminderKey: { type: String, select: false },
   },
   { timestamps: true },
 );
 
 notificationSchema.index({ userId: 1, isRead: 1, createdAt: -1 });
+notificationSchema.index(
+  { reminderKey: 1 },
+  { unique: true, partialFilterExpression: { reminderKey: { $type: "string" } }, name: "unique_reminder_key" },
+);
 export const Notification = model<NotificationDocument>("Notification", notificationSchema);

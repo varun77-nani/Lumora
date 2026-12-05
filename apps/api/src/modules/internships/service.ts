@@ -6,9 +6,13 @@ import { StudentProfile } from "../students/model.js";
 import { Internship } from "./model.js";
 import { aiClient } from "../../integrations/aiClient.js";
 import { AppError } from "../../utils/AppError.js";
+import { publicSearchFilter, type InternshipSearch } from "./search.js";
 
 type CreateInput = z.infer<typeof createInternshipSchema>;
-type UpdateInput = z.infer<typeof updateInternshipSchema>;
+type UpdateInput = Omit<z.infer<typeof updateInternshipSchema>, "durationMonths" | "stipendAmount"> & {
+  durationMonths?: number | null;
+  stipendAmount?: number | null;
+};
 
 async function companyForUser(userId: string) {
   const company = await CompanyProfile.findOne({ userId }).select("_id verificationStatus").lean();
@@ -37,7 +41,10 @@ export async function update(userId: string, id: string, data: UpdateInput) {
   if (data.deadline && data.deadline <= new Date()) {
     throw new AppError(422, "Deadline must be in the future");
   }
-  Object.assign(internship, data);
+  const { durationMonths, stipendAmount, ...otherFields } = data;
+  Object.assign(internship, otherFields);
+  if (durationMonths !== undefined) internship.durationMonths = durationMonths ?? undefined;
+  if (stipendAmount !== undefined) internship.stipendAmount = stipendAmount ?? undefined;
   await internship.save();
   return internship;
 }
@@ -62,29 +69,12 @@ export async function publish(userId: string, id: string) {
   return internship;
 }
 
-export async function listPublic(input: {
-  q?: string;
-  domain?: string;
-  location?: string;
-  mode?: "remote" | "onsite" | "hybrid";
-  page: number;
-  limit: number;
-}) {
-  const filter: Record<string, unknown> = {
-    status: "published",
-    deadline: { $gt: new Date() },
-  };
-  if (input.q) filter.$text = { $search: input.q };
-  if (input.domain) filter.domain = input.domain;
-  if (input.mode) filter.mode = input.mode;
-  if (input.location) {
-    const safeLocation = input.location.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    filter.location = { $regex: safeLocation, $options: "i" };
-  }
+export async function listPublic(input: InternshipSearch) {
+  const filter = publicSearchFilter(input);
 
   const [items, total] = await Promise.all([
     Internship.find(filter)
-      .sort({ createdAt: -1 })
+      .sort(input.sort === "stipend" ? { stipendAmount: -1, createdAt: -1, _id: -1 } : { createdAt: -1, _id: -1 })
       .skip((input.page - 1) * input.limit)
       .limit(input.limit)
       .lean(),

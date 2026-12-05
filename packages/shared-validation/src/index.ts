@@ -13,6 +13,15 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().email().max(254),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().regex(/^[a-f0-9]{64}$/),
+  password: registerSchema.shape.password,
+});
+
 export const twoFactorLoginSchema = z.object({
   challengeToken: z.string().min(1).max(2048),
   code: z.string().regex(/^\d{6}$/),

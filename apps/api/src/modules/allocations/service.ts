@@ -18,15 +18,19 @@ async function companyFor(userId: string) {
   return company;
 }
 
-export async function create(userId: string, input: CreateAllocation) {
-  const company = await companyFor(userId);
+export async function create(userId: string, input: CreateAllocation, role: "company" | "admin" = "company") {
+  const company = role === "company" ? await companyFor(userId) : undefined;
   const application = await Application.findById(input.applicationId).lean();
   if (!application || application.status !== "Selected") {
     throw new AppError(422, "Only selected applications can be allocated");
   }
   const internship = await Internship.findById(application.internshipId).lean();
-  if (!internship || String(internship.companyId) !== String(company._id)) {
+  if (!internship || (company && String(internship.companyId) !== String(company._id))) {
     throw new AppError(404, "Selected application not found");
+  }
+  const companyId = internship.companyId;
+  if (!(await CompanyProfile.exists({ _id: companyId }))) {
+    throw new AppError(404, "Internship company profile not found");
   }
   if (input.startDate && input.endDate && input.endDate <= input.startDate) {
     throw new AppError(422, "End date must be after start date");
@@ -36,7 +40,7 @@ export async function create(userId: string, input: CreateAllocation) {
   if (input.mentorId) {
     const mentor = await MentorProfile.findOne({
       userId: input.mentorId,
-      companyId: company._id,
+      companyId,
     }).select("userId").lean();
     if (!mentor) throw new AppError(422, "Mentor must belong to your company");
     mentorId = new Types.ObjectId(input.mentorId);
@@ -46,7 +50,7 @@ export async function create(userId: string, input: CreateAllocation) {
     applicationId: application._id,
     internshipId: internship._id,
     studentId: application.studentId,
-    companyId: company._id,
+    companyId,
     mentorId,
     startDate: input.startDate,
     endDate: input.endDate,
@@ -68,6 +72,15 @@ export async function create(userId: string, input: CreateAllocation) {
     });
   }
   return allocation;
+}
+
+export async function listSelectedForAdmin() {
+  const allocatedIds = await Allocation.distinct("applicationId");
+  return Application.find({ status: "Selected", _id: { $nin: allocatedIds } })
+    .populate("studentId", "name email")
+    .populate({ path: "internshipId", select: "title companyId", populate: { path: "companyId", select: "companyName" } })
+    .sort({ createdAt: -1 })
+    .lean();
 }
 
 export async function assignMentor(

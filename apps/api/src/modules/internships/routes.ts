@@ -1,5 +1,4 @@
 import { Router } from "express";
-import { z } from "zod";
 import {
   createInternshipSchema,
   updateInternshipSchema,
@@ -10,14 +9,12 @@ import { asyncHandler } from "../../utils/asyncHandler.js";
 import * as service from "./service.js";
 import * as applicationService from "../applications/service.js";
 import { AppError } from "../../utils/AppError.js";
+import { searchSchema } from "./search.js";
+import { z } from "zod";
 
-const searchSchema = z.object({
-  q: z.string().trim().max(160).optional(),
-  domain: z.string().trim().max(120).optional(),
-  location: z.string().trim().max(160).optional(),
-  mode: z.enum(["remote", "onsite", "hybrid"]).optional(),
-  page: z.coerce.number().int().positive().default(1),
-  limit: z.coerce.number().int().positive().max(100).default(20),
+const editInternshipSchema = updateInternshipSchema.extend({
+  durationMonths: z.number().int().positive().max(36).nullable().optional(),
+  stipendAmount: z.number().nonnegative().nullable().optional(),
 });
 
 export const internshipRouter = Router();
@@ -103,7 +100,7 @@ internshipRouter.put(
   "/:id",
   authenticate,
   authorizeRoles("company"),
-  validateBody(updateInternshipSchema),
+  validateBody(editInternshipSchema),
   asyncHandler(async (req, res) => {
     res.json({ success: true, data: await service.update(req.user!.id, req.params.id, req.body) });
   }),

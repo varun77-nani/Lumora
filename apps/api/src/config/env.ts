@@ -37,6 +37,14 @@ const envSchema = z.object({
     z.string().url().optional(),
   ),
   LUMORA_FRONTEND_URL: z.string().url().default("http://localhost:5173"),
+  LUMORA_SMTP_HOST: z.string().optional(),
+  LUMORA_SMTP_PORT: z.preprocess(
+    (value) => value === "" || value === undefined ? undefined : value,
+    z.coerce.number().int().min(1).max(65535).optional(),
+  ),
+  LUMORA_SMTP_USER: z.string().optional(),
+  LUMORA_SMTP_PASSWORD: z.string().optional(),
+  LUMORA_SMTP_FROM: z.string().optional(),
 });
 
 export const config = envSchema.parse(process.env);

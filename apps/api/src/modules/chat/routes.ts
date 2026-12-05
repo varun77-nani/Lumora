@@ -6,7 +6,7 @@ import { validateBody } from "../../middleware/validate.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { AppError } from "../../utils/AppError.js";
 import { MAX_PRIVATE_FILE_BYTES } from "../../utils/privateFileValidation.js";
-import { emitChatMessage } from "../../sockets/index.js";
+import { announceConversation, emitChatMessage } from "../../sockets/index.js";
 import * as service from "./service.js";
 
 export const chatRouter = Router();
@@ -68,6 +68,7 @@ chatRouter.post(
       req.body.participantIds,
       req.body.title,
     );
+    announceConversation(String(conversation._id), conversation.participants.map(String));
     res.status(201).json({ success: true, data: conversation });
   }),
 );

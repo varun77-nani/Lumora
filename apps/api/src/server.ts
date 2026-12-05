@@ -12,7 +12,9 @@ import {
 } from "./jobs/notifications.js";
 import { closeResumeAnalysisQueue, startResumeAnalysisWorker } from "./jobs/aiReindex.js";
 import { closeCertificateQueue, startCertificateWorker } from "./jobs/certificates.js";
+import { startReminderWorker } from "./jobs/reminders.js";
 import { authRouter } from "./modules/auth/routes.js";
+import { protectSocketSessions } from "./modules/auth/socket-sessions.js";
 import { studentRouter } from "./modules/students/routes.js";
 import { companyRouter } from "./modules/companies/routes.js";
 import { mentorRouter } from "./modules/mentors/routes.js";
@@ -88,13 +90,15 @@ app.use(errorHandler);
 async function start(): Promise<void> {
   await connectDB();
   await connectRedis();
+  initSocket(server);
+  const stopReminderWorker = await startReminderWorker();
   const worker = startNotificationWorker();
   const resumeWorker = startResumeAnalysisWorker();
   const certificateWorker = startCertificateWorker();
   stopWorker = async () => {
-    await Promise.all([worker.close(), resumeWorker.close(), certificateWorker.close()]);
+    await Promise.all([worker.close(), resumeWorker.close(), certificateWorker.close(), stopReminderWorker()]);
   };
-  initSocket(server);
+  protectSocketSessions();
   server.listen(config.PORT, () => {
     console.info(`Lumora API listening on port ${config.PORT}`);
   });
@@ -118,7 +122,10 @@ async function shutdown(signal: string): Promise<void> {
 
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
-void start().catch((error: unknown) => {
+void start().catch(async (error: unknown) => {
   console.error("Failed to start Lumora API", error);
   process.exitCode = 1;
+  await stopWorker?.();
+  redis.disconnect();
+  await mongoose.disconnect();
 });

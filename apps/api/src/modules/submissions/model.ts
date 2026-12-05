@@ -6,6 +6,8 @@ export interface SubmissionDocument extends Document {
   repoUrl?: string;
   liveUrl?: string;
   notes?: string;
+  attachment?: { originalName: string; mimeType: string; sizeBytes: number };
+  attachmentPublicId?: string;
   submittedAt: Date;
   feedback?: { mentorId: Types.ObjectId; comments: string; rating: number; givenAt: Date };
   status: "pending" | "reviewed";
@@ -18,6 +20,12 @@ const submissionSchema = new Schema<SubmissionDocument>(
     repoUrl: { type: String, trim: true },
     liveUrl: { type: String, trim: true },
     notes: { type: String, maxlength: 3000 },
+    attachment: {
+      originalName: String,
+      mimeType: String,
+      sizeBytes: Number,
+    },
+    attachmentPublicId: { type: String, select: false },
     submittedAt: { type: Date, default: Date.now },
     feedback: {
       mentorId: { type: Schema.Types.ObjectId, ref: "User" },

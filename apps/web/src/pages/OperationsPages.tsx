@@ -26,6 +26,7 @@ interface TaskSubmission {
   submittedAt: string;
   status: string;
   feedback?: { rating: number; comments: string };
+  attachment?: { originalName: string };
 }
 
 interface AttendanceRecord {
@@ -46,11 +47,44 @@ interface MentorSubmission {
   submittedAt: string;
   status: string;
   feedback?: { rating: number; comments: string };
+  attachment?: { originalName: string };
+}
+
+function SubmissionAttachment({ id, name }: { id: string; name: string }) {
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function download() {
+    setError("");
+    setLoading(true);
+    const downloadWindow = window.open("about:blank", "_blank");
+    if (downloadWindow) downloadWindow.opener = null;
+    try {
+      const result = await apiRequest<{ url: string }>(`/submissions/${id}/attachment/download`);
+      if (downloadWindow) downloadWindow.location.href = result.url;
+      else window.location.assign(result.url);
+    } catch (reason) {
+      downloadWindow?.close();
+      setError(reason instanceof Error ? reason.message : "Could not download attachment.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div>
+      <button type="button" className="button button-secondary" disabled={loading} onClick={() => void download()}>
+        Download {name}
+      </button>
+      {error && <p className="error-message" role="alert">{error}</p>}
+    </div>
+  );
 }
 
 export function StudentTasksPage() {
   const queryClient = useQueryClient();
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState<Record<string, boolean>>({});
   const tasks = useQuery({
     queryKey: ["tasks"],
     queryFn: () => apiRequest<Task[]>("/tasks/me"),
@@ -62,27 +96,32 @@ export function StudentTasksPage() {
 
   async function submitTask(event: FormEvent<HTMLFormElement>, taskId: string) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    for (const key of ["repoUrl", "liveUrl", "notes"]) {
+      if (!form.get(key)) form.delete(key);
+    }
+    const file = form.get("file");
+    if (file instanceof File && !file.name) form.delete("file");
     setErrors((previous) => ({ ...previous, [taskId]: "" }));
+    setSubmitting((previous) => ({ ...previous, [taskId]: true }));
     try {
       await apiRequest(`/submissions/task/${taskId}`, {
         method: "POST",
-        body: JSON.stringify({
-          repoUrl: form.get("repoUrl") || undefined,
-          liveUrl: form.get("liveUrl") || undefined,
-          notes: form.get("notes") || undefined,
-        }),
+        body: form,
       });
+      formElement.reset();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["tasks"] }),
         queryClient.invalidateQueries({ queryKey: ["student-submissions"] }),
       ]);
-      event.currentTarget.reset();
     } catch (reason) {
       setErrors((previous) => ({
         ...previous,
         [taskId]: reason instanceof Error ? reason.message : "Could not submit task.",
       }));
+    } finally {
+      setSubmitting((previous) => ({ ...previous, [taskId]: false }));
     }
   }
 
@@ -100,19 +139,27 @@ export function StudentTasksPage() {
             <p>{task.description}</p>
             <p className="muted">Due {new Date(task.deadline).toLocaleString()}</p>
             {submissions.data?.filter((submission) => submission.taskId?._id === task._id).map((submission) => (
-              <p className={submission.feedback ? "success-message" : "muted"} key={submission._id}>
-                {submission.feedback
-                  ? `Mentor feedback · ${submission.feedback.rating}/10 · ${submission.feedback.comments}`
-                  : `Submitted ${new Date(submission.submittedAt).toLocaleString()} · Awaiting review`}
-              </p>
+              <div key={submission._id}>
+                <p className={submission.feedback ? "success-message" : "muted"}>
+                  {submission.feedback
+                    ? `Mentor feedback · ${submission.feedback.rating}/10 · ${submission.feedback.comments}`
+                    : `Submitted ${new Date(submission.submittedAt).toLocaleString()} · Awaiting review`}
+                </p>
+                {submission.attachment?.originalName && (
+                  <SubmissionAttachment id={submission._id} name={submission.attachment.originalName} />
+                )}
+              </div>
             ))}
             {task.status !== "reviewed" && (
               <form className="form task-submit" onSubmit={(event) => void submitTask(event, task._id)}>
                 <label>Repository URL<input name="repoUrl" type="url" /></label>
                 <label>Live project URL<input name="liveUrl" type="url" /></label>
                 <label>Notes<textarea name="notes" maxLength={3000} rows={2} /></label>
-                {errors[task._id] && <p className="error-message">{errors[task._id]}</p>}
-                <button className="button button-secondary">Submit work</button>
+                <label>Document (optional; PDF or DOCX, maximum 10 MB)
+                  <input name="file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                </label>
+                {errors[task._id] && <p className="error-message" role="alert">{errors[task._id]}</p>}
+                <button className="button button-secondary" disabled={submitting[task._id]}>Submit work</button>
               </form>
             )}
           </article>
@@ -248,6 +295,9 @@ export function MentorSubmissionsPage() {
             {submission.repoUrl && <p><a href={submission.repoUrl} target="_blank" rel="noreferrer">Repository</a></p>}
             {submission.liveUrl && <p><a href={submission.liveUrl} target="_blank" rel="noreferrer">Live project</a></p>}
             {submission.notes && <p>{submission.notes}</p>}
+            {submission.attachment?.originalName && (
+              <SubmissionAttachment id={submission._id} name={submission.attachment.originalName} />
+            )}
             {submission.feedback && (
               <p className="success-message">Reviewed · {submission.feedback.rating}/10 · {submission.feedback.comments}</p>
             )}

@@ -13,6 +13,7 @@ import { RoleLayout } from "../layouts/RoleLayout";
 import { ThemeProvider } from "../components/ThemeToggle";
 import { HomePage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
+import { ForgotPasswordPage, ResetPasswordPage } from "../pages/PasswordRecoveryPages";
 import { RegisterPage } from "../pages/RegisterPage";
 import { SecurityPage } from "../pages/SecurityPage";
 import { DocumentsPage } from "../pages/DocumentsPage";
@@ -71,6 +72,8 @@ function AppRoutes() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/verify/:hash" element={<CertificateVerificationPage />} />
 

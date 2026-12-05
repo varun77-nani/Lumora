@@ -47,17 +47,17 @@ function publicUser(
   };
 }
 
-function signAccessToken(userId: string, role: Role): string {
+function signAccessToken(userId: string, role: Role, credentialVersion: number): string {
   return jwt.sign(
-    { sub: userId, role },
+    { sub: userId, role, cv: credentialVersion },
     config.LUMORA_JWT_ACCESS_SECRET,
     { expiresIn: accessTtl },
   );
 }
 
-function signRefreshToken(userId: string, refreshTokenVersion: number, role: Role): string {
+function signRefreshToken(userId: string, refreshTokenVersion: number, role: Role, credentialVersion: number): string {
   return jwt.sign(
-    { sub: userId, ver: refreshTokenVersion, role },
+    { sub: userId, ver: refreshTokenVersion, role, cv: credentialVersion },
     config.LUMORA_JWT_REFRESH_SECRET,
     { expiresIn: refreshTtl },
   );
@@ -71,7 +71,7 @@ function loginChallenge(user: UserDocument) {
     return {
       twoFactorRequired: true as const,
       challengeToken: jwt.sign(
-        { sub: String(user._id), purpose: "totp-login" },
+        { sub: String(user._id), purpose: "totp-login", cv: user.credentialVersion ?? 0 },
         config.LUMORA_JWT_ACCESS_SECRET,
         { expiresIn: "5m" },
       ),
@@ -81,7 +81,7 @@ function loginChallenge(user: UserDocument) {
   return {
     twoFactorSetupRequired: true as const,
     challengeToken: jwt.sign(
-      { sub: String(user._id), purpose: "totp-setup" },
+      { sub: String(user._id), purpose: "totp-setup", cv: user.credentialVersion ?? 0 },
       config.LUMORA_JWT_ACCESS_SECRET,
       { expiresIn: "10m" },
     ),
@@ -131,7 +131,7 @@ export async function register(input: RegisterInput) {
 
 export async function login(input: LoginInput) {
   const user = await User.findOne({ email: input.email.toLowerCase() })
-    .select("+passwordHash +twoFactorSecret");
+    .select("+passwordHash +twoFactorSecret +credentialVersion");
   if (!user?.passwordHash || !(await bcrypt.compare(input.password, user.passwordHash))) {
     throw new AppError(401, "Invalid email or password");
   }
@@ -156,7 +156,7 @@ export async function loginWithGoogle(idToken: string) {
   }
 
   const user = await User.findOne({ email: identity.email.toLowerCase() })
-    .select("+twoFactorSecret");
+    .select("+twoFactorSecret +credentialVersion");
   if (!user) throw new AppError(404, "No Lumora account matches this Google account. Register first.");
   if (user.status !== "active") throw new AppError(403, "Account is suspended");
   return loginChallenge(user);
@@ -176,8 +176,9 @@ export async function completeTwoFactorLogin(challengeToken: string, code: strin
   }
 
   const user = await User.findById(payload.sub)
-    .select("+twoFactorSecret +refreshTokenVersion +twoFactorLastUsedCounter");
-  if (!user || user.status !== "active" || !user.twoFactorEnabled || !user.twoFactorSecret) {
+    .select("+twoFactorSecret +refreshTokenVersion +twoFactorLastUsedCounter +credentialVersion");
+  if (!user || user.status !== "active" || !user.twoFactorEnabled || !user.twoFactorSecret ||
+    (payload.cv ?? 0) !== (user.credentialVersion ?? 0)) {
     throw new AppError(401, "Invalid or expired two-factor challenge");
   }
   const counter = verifyTotpCode(decryptTotpSecret(user.twoFactorSecret), code);
@@ -188,6 +189,9 @@ export async function completeTwoFactorLogin(challengeToken: string, code: strin
       _id: user._id,
       twoFactorEnabled: true,
       twoFactorSecret: user.twoFactorSecret,
+      ...(user.credentialVersion ? { credentialVersion: user.credentialVersion } : {
+        $and: [{ $or: [{ credentialVersion: 0 }, { credentialVersion: { $exists: false } }] }],
+      }),
       $or: [
         { twoFactorLastUsedCounter: { $lt: counter } },
         { twoFactorLastUsedCounter: { $exists: false } },
@@ -204,8 +208,8 @@ export async function completeTwoFactorLogin(challengeToken: string, code: strin
   const userId = String(user._id);
   return {
     user: publicUser(user, activeRole),
-    accessToken: signAccessToken(userId, activeRole),
-    refreshToken: signRefreshToken(userId, user.refreshTokenVersion, activeRole),
+    accessToken: signAccessToken(userId, activeRole, user.credentialVersion ?? 0),
+    refreshToken: signRefreshToken(userId, user.refreshTokenVersion, activeRole, user.credentialVersion ?? 0),
   };
 }
 
@@ -215,7 +219,7 @@ export async function getTwoFactorStatus(userId: string): Promise<{ enabled: boo
   return { enabled: user.twoFactorEnabled };
 }
 
-function verifyTwoFactorSetupChallenge(challengeToken: string): string {
+function verifyTwoFactorSetupChallenge(challengeToken: string): { userId: string; version: number } {
   let payload: JwtPayload;
   try {
     const verified = jwt.verify(challengeToken, config.LUMORA_JWT_ACCESS_SECRET);
@@ -227,13 +231,16 @@ function verifyTwoFactorSetupChallenge(challengeToken: string): string {
   if (typeof payload.sub !== "string" || payload.purpose !== "totp-setup") {
     throw new AppError(401, "Invalid or expired authenticator setup");
   }
-  return payload.sub;
+  if (payload.cv !== undefined && (typeof payload.cv !== "number" || !Number.isInteger(payload.cv))) {
+    throw new AppError(401, "Invalid or expired authenticator setup");
+  }
+  return { userId: payload.sub, version: payload.cv ?? 0 };
 }
 
 export async function beginTwoFactorEnrollment(challengeToken: string) {
-  const userId = verifyTwoFactorSetupChallenge(challengeToken);
-  const user = await User.findById(userId).select("+twoFactorEnabled");
-  if (!user || user.status !== "active") throw new AppError(401, "Account unavailable");
+  const { userId, version } = verifyTwoFactorSetupChallenge(challengeToken);
+  const user = await User.findById(userId).select("+twoFactorEnabled +credentialVersion");
+  if (!user || user.status !== "active" || (user.credentialVersion ?? 0) !== version) throw new AppError(401, "Account unavailable");
   if (user.twoFactorEnabled) throw new AppError(409, "Two-factor authentication is already enabled");
 
   const secret = generateTotpSecret();
@@ -247,12 +254,13 @@ export async function beginTwoFactorEnrollment(challengeToken: string) {
 }
 
 export async function completeTwoFactorEnrollment(challengeToken: string, code: string) {
-  const userId = verifyTwoFactorSetupChallenge(challengeToken);
+  const { userId, version } = verifyTwoFactorSetupChallenge(challengeToken);
   const user = await User.findById(userId)
-    .select("+refreshTokenVersion +twoFactorPendingSecret +twoFactorPendingExpiresAt +twoFactorLastUsedCounter");
+    .select("+refreshTokenVersion +twoFactorPendingSecret +twoFactorPendingExpiresAt +twoFactorLastUsedCounter +credentialVersion");
   if (
     !user ||
     user.status !== "active" ||
+    (user.credentialVersion ?? 0) !== version ||
     user.twoFactorEnabled ||
     !user.twoFactorPendingSecret ||
     !user.twoFactorPendingExpiresAt ||
@@ -269,6 +277,9 @@ export async function completeTwoFactorEnrollment(challengeToken: string, code: 
       twoFactorEnabled: false,
       twoFactorPendingSecret: user.twoFactorPendingSecret,
       twoFactorPendingExpiresAt: { $gt: new Date() },
+      ...(version ? { credentialVersion: version } : {
+        $or: [{ credentialVersion: 0 }, { credentialVersion: { $exists: false } }],
+      }),
     },
     {
       $set: {
@@ -291,8 +302,8 @@ export async function completeTwoFactorEnrollment(challengeToken: string, code: 
   const id = String(user._id);
   return {
     user: publicUser(user, activeRole),
-    accessToken: signAccessToken(id, activeRole),
-    refreshToken: signRefreshToken(id, user.refreshTokenVersion, activeRole),
+    accessToken: signAccessToken(id, activeRole, version),
+    refreshToken: signRefreshToken(id, user.refreshTokenVersion, activeRole, version),
   };
 }
 
@@ -312,8 +323,9 @@ export async function refresh(token: string | undefined) {
     throw new AppError(401, "Invalid refresh token");
   }
 
-  const user = await User.findById(payload.sub).select("+refreshTokenVersion");
-  if (!user || user.status !== "active" || user.refreshTokenVersion !== payload.ver) {
+  const user = await User.findById(payload.sub).select("+refreshTokenVersion +credentialVersion");
+  if (!user || user.status !== "active" || user.refreshTokenVersion !== payload.ver ||
+    (payload.cv ?? 0) !== (user.credentialVersion ?? 0)) {
     throw new AppError(401, "Refresh token has been revoked");
   }
   if (!user.twoFactorEnabled) {
@@ -326,13 +338,13 @@ export async function refresh(token: string | undefined) {
   const userId = String(user._id);
   return {
     user: publicUser(user, activeRole),
-    accessToken: signAccessToken(userId, activeRole),
-    refreshToken: signRefreshToken(userId, user.refreshTokenVersion, activeRole),
+    accessToken: signAccessToken(userId, activeRole, user.credentialVersion ?? 0),
+    refreshToken: signRefreshToken(userId, user.refreshTokenVersion, activeRole, user.credentialVersion ?? 0),
   };
 }
 
 export async function switchRole(userId: string, role: Role) {
-  const user = await User.findById(userId).select("+refreshTokenVersion");
+  const user = await User.findById(userId).select("+refreshTokenVersion +credentialVersion");
   if (!user || user.status !== "active") throw new AppError(403, "Account unavailable");
   const activeRole = resolveActiveRole(user, role);
   if (!activeRole) throw new AppError(403, "This role has not been approved for your account");
@@ -341,8 +353,8 @@ export async function switchRole(userId: string, role: Role) {
   await user.save();
   return {
     user: publicUser(user, activeRole),
-    accessToken: signAccessToken(userId, activeRole),
-    refreshToken: signRefreshToken(userId, user.refreshTokenVersion, activeRole),
+    accessToken: signAccessToken(userId, activeRole, user.credentialVersion ?? 0),
+    refreshToken: signRefreshToken(userId, user.refreshTokenVersion, activeRole, user.credentialVersion ?? 0),
   };
 }
 

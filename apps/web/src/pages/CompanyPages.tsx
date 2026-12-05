@@ -9,8 +9,26 @@ interface Internship {
   _id: string;
   title: string;
   domain: string;
+  description: string;
+  location?: string;
+  mode: "remote" | "onsite" | "hybrid";
+  durationMonths?: number;
+  stipendAmount?: number;
+  requiredSkills: string[];
   status: string;
   deadline: string;
+}
+
+interface InternshipFormInput {
+  title: string;
+  domain: string;
+  description: string;
+  location: string;
+  mode: Internship["mode"];
+  durationMonths?: number | null;
+  stipendAmount?: number | null;
+  deadline?: string;
+  requiredSkills: string[];
 }
 
 interface CompanyApplication {
@@ -191,20 +209,24 @@ export function CompanyInternshipsPage() {
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [editing, setEditing] = useState<Internship | null>(null);
+  const [formVersion, setFormVersion] = useState(0);
   const internships = useQuery({
     queryKey: ["company-internships"],
     queryFn: () => apiRequest<Internship[]>("/internships/mine"),
   });
-  const createInternship = useMutation({
-    mutationFn: (body: Record<string, unknown>) => apiRequest<Internship>("/internships", {
-      method: "POST",
+  const saveInternship = useMutation({
+    mutationFn: ({ id, body }: { id?: string; body: InternshipFormInput }) => apiRequest<Internship>(id ? `/internships/${id}` : "/internships", {
+      method: id ? "PUT" : "POST",
       body: JSON.stringify(body),
     }),
-    onSuccess: async () => {
-      setMessage("Internship saved as a draft. Publish it when ready.");
+    onSuccess: async (_result, variables) => {
+      setMessage(variables.id ? "Internship updated." : "Internship saved as a draft. Publish it when ready.");
+      setEditing(null);
+      setFormVersion((current) => current + 1);
       await queryClient.invalidateQueries({ queryKey: ["company-internships"] });
     },
-    onError: (reason) => setError(reason instanceof Error ? reason.message : "Could not create listing."),
+    onError: (reason) => setError(reason instanceof Error ? reason.message : "Could not save listing."),
   });
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -212,17 +234,38 @@ export function CompanyInternshipsPage() {
     const form = new FormData(event.currentTarget);
     setError("");
     setMessage("");
-    createInternship.mutate({
-      title: form.get("title"),
-      domain: form.get("domain"),
-      description: form.get("description"),
-      location: form.get("location") || undefined,
-      mode: form.get("mode"),
-      deadline: form.get("deadline"),
+    const deadline = String(form.get("deadline"));
+    const duration = String(form.get("durationMonths") ?? "");
+    const stipend = String(form.get("stipendAmount") ?? "");
+    saveInternship.mutate({ id: editing?._id, body: {
+      title: String(form.get("title") ?? ""),
+      domain: String(form.get("domain") ?? ""),
+      description: String(form.get("description") ?? ""),
+      location: String(form.get("location") ?? ""),
+      mode: String(form.get("mode")) as Internship["mode"],
+      durationMonths: duration ? Number(duration) : editing ? null : undefined,
+      stipendAmount: stipend ? Number(stipend) : editing ? null : undefined,
+      deadline: editing && deadline === editing.deadline.slice(0, 10) ? undefined : deadline,
       requiredSkills: String(form.get("requiredSkills") ?? "")
         .split(",").map((skill) => skill.trim()).filter(Boolean),
-    });
-    event.currentTarget.reset();
+    } });
+  }
+
+  async function remove(internship: Internship) {
+    if (!window.confirm(`Delete "${internship.title}"? This cannot be undone.`)) return;
+    setError("");
+    setMessage("");
+    try {
+      await apiRequest(`/internships/${internship._id}`, { method: "DELETE" });
+      if (editing?._id === internship._id) {
+        setEditing(null);
+        setFormVersion((current) => current + 1);
+      }
+      setMessage("Internship deleted.");
+      await queryClient.invalidateQueries({ queryKey: ["company-internships"] });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not delete listing.");
+    }
   }
 
   async function publish(id: string) {
@@ -247,24 +290,27 @@ export function CompanyInternshipsPage() {
         </div>
       </header>
       <div className="two-column">
-        <form className="surface-card form" onSubmit={submit}>
-          <h2>Create a listing</h2>
-          <label>Role title<input name="title" minLength={3} maxLength={200} required /></label>
-          <label>Domain<input name="domain" minLength={2} maxLength={120} required /></label>
-          <label>Description<textarea name="description" minLength={20} maxLength={10000} rows={5} required /></label>
-          <label>Location<input name="location" maxLength={160} /></label>
+        <form className="surface-card form" key={`${editing?._id ?? "new"}-${formVersion}`} onSubmit={submit}>
+          <h2>{editing ? "Edit listing" : "Create a listing"}</h2>
+          <label>Role title<input name="title" minLength={3} maxLength={200} defaultValue={editing?.title} required /></label>
+          <label>Domain<input name="domain" minLength={2} maxLength={120} defaultValue={editing?.domain} required /></label>
+          <label>Description<textarea name="description" minLength={20} maxLength={10000} rows={5} defaultValue={editing?.description} required /></label>
+          <label>Location<input name="location" maxLength={160} defaultValue={editing?.location ?? ""} /></label>
           <label>Work mode
-            <select name="mode" defaultValue="remote">
+            <select name="mode" defaultValue={editing?.mode ?? "remote"}>
               <option value="remote">Remote</option><option value="onsite">On-site</option><option value="hybrid">Hybrid</option>
             </select>
           </label>
-          <label>Required skills, comma-separated<input name="requiredSkills" /></label>
-          <label>Application deadline<input name="deadline" type="date" min={new Date().toISOString().slice(0, 10)} required /></label>
+          <label>Duration in months<input name="durationMonths" type="number" min={1} max={36} step={1} defaultValue={editing?.durationMonths ?? ""} /></label>
+          <label>Monthly stipend<input name="stipendAmount" type="number" min={0} step="any" defaultValue={editing?.stipendAmount ?? ""} /></label>
+          <label>Required skills, comma-separated<input name="requiredSkills" defaultValue={editing?.requiredSkills.join(", ") ?? ""} /></label>
+          <label>Application deadline<input name="deadline" type="date" min={editing ? undefined : new Date().toISOString().slice(0, 10)} defaultValue={editing?.deadline.slice(0, 10)} required /></label>
           {error && <p className="error-message" role="alert">{error}</p>}
           {message && <p className="success-message" role="status">{message}</p>}
-          <button className="button button-primary" disabled={createInternship.isPending}>
-            {createInternship.isPending ? "Saving…" : "Save draft"}
+          <button className="button button-primary" disabled={saveInternship.isPending}>
+            {saveInternship.isPending ? "Saving…" : editing ? "Save changes" : "Save draft"}
           </button>
+          {editing && <button className="button button-secondary" type="button" disabled={saveInternship.isPending} onClick={() => { setEditing(null); setError(""); setMessage(""); }}>Cancel editing</button>}
         </form>
         <div className="card-list">
           {internships.isLoading && <p>Loading listings…</p>}
@@ -274,6 +320,8 @@ export function CompanyInternshipsPage() {
               <p className="eyebrow">{internship.domain} · {internship.status}</p>
               <h2>{internship.title}</h2>
               <p className="muted">Deadline {new Date(internship.deadline).toLocaleDateString()}</p>
+              <button className="button button-secondary" type="button" disabled={saveInternship.isPending} onClick={() => { setEditing(internship); setFormVersion((current) => current + 1); setError(""); setMessage(""); }}>Edit</button>
+              <button className="button button-secondary" type="button" disabled={saveInternship.isPending} onClick={() => void remove(internship)}>Delete</button>
               {internship.status === "draft" && (
                 <button className="button button-secondary" onClick={() => void publish(internship._id)}>Publish</button>
               )}

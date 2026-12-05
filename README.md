@@ -69,15 +69,22 @@ passphrase, especially in shared or deployed environments.
   optional Firebase Google sign-in for existing accounts with verified email,
   mandatory Google Authenticator TOTP enrollment, six-digit verification on
   subsequent logins, Lumora JWT access tokens, rotating refresh-token cookies,
-  role authorization, and rate limits.
+  role authorization, rate limits, and SMTP password recovery.
 - Student and company profiles; internship draft creation, company verification
   and publishing, public search, application submission, and company review.
 - Allocation of selected applicants, mentor assignment by an administrator,
   company-side intern/mentor management, task creation and submission,
   mentor submission reviews and feedback, attendance, and mentor/student
-  evaluations.
+  evaluations. Task submissions can include one private PDF/DOCX up to 10 MB;
+  only the submitting student and the task's assigned mentor can request its
+  10-minute download link. Storage requires Cloudinary configuration; the
+  signed link remains usable by anyone holding it until it expires. File checks
+  validate type and signatures, not malware.
 - Notifications through REST and a BullMQ worker; role-authenticated Socket.IO
-  chat and notification events. Conversation participants can share private
+  chat and notification events. Start a one-to-one chat or select up to nine
+  contacts for a group; every pair of participants must have an eligible
+  relationship. Existing conversations with the same participants are reused.
+  Conversation participants can share private
   PDF/DOCX attachments up to 10 MB with expiring, participant-authorized
   download links; Cloudinary credentials are required for chat file storage.
 - Role analytics and CSV application reports.
@@ -103,13 +110,40 @@ This is not a production-complete platform. In particular:
 
 - AI matching is a transparent baseline, not the full embedding-based
   recommendation pipeline described in the blueprint.
-- Richer student profile and recommendation screens, and broader company/admin
+- Richer recommendation screens and broader company/admin
   reporting still need implementation.
-- Email verification, password recovery, production observability, and
+- Email verification, production observability, and
   end-to-end testing are not yet implemented.
 
 Do not treat a feature as complete solely because it appears in the blueprint;
 verify its implementation and tests before relying on it.
+
+### Student profile
+
+Students can edit their phone, location, bio, education, skills, interests,
+experience, and certifications on the profile page. Name and email remain
+account-managed. Resume upload and analysis remain separate from profile edits.
+Older profiles and string-based skill updates remain supported.
+
+### Password recovery
+
+Set `LUMORA_SMTP_HOST`, `LUMORA_SMTP_PORT`, `LUMORA_SMTP_USER`,
+`LUMORA_SMTP_PASSWORD`, and `LUMORA_SMTP_FROM` to your SMTP provider's
+authenticated sender settings. Port 465 uses implicit TLS; other ports
+require STARTTLS. Set `LUMORA_FRONTEND_URL` to the trusted public web origin
+(HTTPS is required in production). Do not commit credentials. Requests fail
+explicitly when settings are missing; delivery failures are logged without
+recipient or token details and do not reveal whether an account exists.
+
+Existing active native accounts can request a 30-minute, one-use link.
+Only a token hash is stored; requesting another link invalidates the previous
+one. Resetting the password revokes access and refresh sessions, but never
+changes the authenticator: sign-in still requires Google Authenticator. If the
+authenticator is lost, contact an administrator. The rate limits and immediate
+socket disconnects are process-local; multi-instance deployments need shared
+rate-limit storage and a Socket.IO adapter for cross-instance disconnects.
+Email delivery is asynchronous and not queued; monitor server logs and SMTP
+delivery, and request a new link if necessary.
 
 ### Firebase Google sign-in
 
@@ -121,3 +155,46 @@ service account, preferably at
 Google sign-in matches an existing Lumora account by its verified email; new
 users must register first. The Google flow still requires Google Authenticator
 enrollment or verification.
+
+### In-app reminders
+
+The API scans for reminders at startup and approximately every minute through
+the Redis worker queue. Active students with active allocations receive a task
+reminder within 24 hours of its deadline, including promptly after a late
+assignment or deadline change, but never intentionally after the deadline.
+Submitted or reviewed tasks are excluded. A changed deadline has its own
+reminder key. Weekday attendance reminders begin at 09:00 Asia/Kolkata; a
+check-in on the current **UTC attendance date** suppresses the reminder.
+Students with multiple allocations receive at most one attendance reminder per
+UTC date. Scans recover missed reminders only while still relevant.
+
+MongoDB's unique reminder-key index prevents duplicate stored reminders across
+workers, retries and Redis restarts. The API creates this index at startup and
+requires permission to do so. Existing notifications are unaffected. Monitor
+API logs for scan, queue and worker failures. A prolonged outage can miss the
+deadline or attendance window entirely; scans are not exact-time delivery.
+Eligibility checks and notification insertion are not transactional, so a
+concurrent submission, check-in or status change can race with a reminder.
+Socket delivery is best-effort; saved notifications remain available in-app.
+
+### Internship management and search
+
+Companies can edit their own listings and delete listings without applications.
+Deletion is rejected when applications exist; publishing still requires company
+verification. Duration (1–36 months) and monthly stipend are optional and can
+be cleared when editing.
+
+The public internship endpoint filters published, unexpired listings before
+pagination. It accepts `domain` (exact and case-sensitive), `location` and
+`skill` (case-insensitive literal substrings), `durationMonths` (exact),
+`minimumStipend` (inclusive), `mode`, and `sort` (`latest` or `stipend`).
+Listings without a stipend do not match a minimum stipend filter. `search`
+matches literal substrings across title, domain, description and required skills;
+the existing `q` MongoDB text-search parameter remains supported. `page` and
+`limit` control pagination. The student page exposes these filters and pages
+through the server results.
+
+Run the focused API tests with
+`pnpm --filter @lumora/api exec tsx --test test/internship-search.test.ts`.
+Set `LUMORA_TEST_MONGO_URI` to run the optional MongoDB-backed pagination test;
+it creates and removes a uniquely named test database.

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   loginSchema,
@@ -8,11 +9,14 @@ import {
   switchRoleSchema,
   twoFactorChallengeSchema,
   twoFactorLoginSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
 } from "@lumora/shared-validation";
 import { authenticate } from "../../middleware/authenticate.js";
 import { validateBody } from "../../middleware/validate.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import * as service from "./service.js";
+import { recoverySettings, resetPassword, sendPasswordRecovery } from "./password-recovery.js";
 
 export const authRouter = Router();
 const cookieName = "lumora_rt";
@@ -22,6 +26,12 @@ const authRateLimit = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
+const recoveryIpLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+const recoveryEmailLimit = rateLimit({
+  windowMs: 60 * 60 * 1000, limit: 3, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => createHash("sha256").update(req.body.email.toLowerCase()).digest("hex"),
+});
+const resetLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
 
 function setRefreshCookie(res: import("express").Response, token: string): void {
   res.cookie(cookieName, token, {
@@ -32,6 +42,34 @@ function setRefreshCookie(res: import("express").Response, token: string): void 
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 }
+
+authRouter.post(
+  "/forgot-password",
+  recoveryIpLimit,
+  validateBody(forgotPasswordSchema),
+  recoveryEmailLimit,
+  asyncHandler(async (req, res) => {
+    recoverySettings();
+    res.set("Cache-Control", "no-store").json({
+      success: true,
+      data: { message: "If an eligible account exists, a reset link will be sent." },
+    });
+    void sendPasswordRecovery(req.body.email).catch(() => {
+      console.error("Password recovery email delivery failed");
+    });
+  }),
+);
+
+authRouter.post(
+  "/reset-password",
+  resetLimit,
+  validateBody(resetPasswordSchema),
+  asyncHandler(async (req, res) => {
+    await resetPassword(req.body.token, req.body.password);
+    res.clearCookie(cookieName, { path: "/api/v1/auth" });
+    res.set("Cache-Control", "no-store").json({ success: true, data: { reset: true } });
+  }),
+);
 
 authRouter.post(
   "/register",

@@ -212,7 +212,12 @@ footer { color: var(--color-muted); font-size: 13px; }
 .chat-list { display: grid; align-content: start; gap: 10px; }
 .chat-start { display: grid; gap: 9px; padding-bottom: 15px; border-bottom: 1px solid var(--color-border); }
 .chat-start label { color: #4b4d60; font-size: 12px; font-weight: 580; }
-.chat-start select { min-height: 38px; padding: 8px; border: 1px solid #dcdee7; border-radius: 8px; background: white; font-size: 12px; }
+.chat-start > input { min-height: 38px; padding: 8px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text); }
+.chat-contacts { display: grid; gap: 8px; max-height: 240px; overflow-y: auto; margin: 0; padding: 0; border: 0; }
+.chat-contacts legend { color: var(--color-text); font-size: 13px; font-weight: 600; }
+.chat-contacts p { margin: 0; }
+.chat-contact { display: flex; align-items: center; gap: 8px; }
+.chat-contact input { flex: 0 0 auto; }
 .conversation-link { padding: 10px; border: 0; border-radius: 7px; background: transparent; color: #55586a; font-size: 12px; text-align: left; cursor: pointer; }
 .conversation-link.active, .conversation-link:hover { background: var(--color-accent-soft); color: #5146b9; }
 .chat-panel { display: flex; min-height: 460px; flex-direction: column; }

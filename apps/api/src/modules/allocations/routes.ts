@@ -11,11 +11,23 @@ export const allocationRouter = Router();
 allocationRouter.post(
   "/",
   authenticate,
-  authorizeRoles("company"),
-  validateBody(allocationSchema),
+  authorizeRoles("company", "admin"),
+  validateBody(allocationSchema.extend({
+    applicationId: z.string().regex(/^[a-f\d]{24}$/i),
+    mentorId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
+  })),
   asyncHandler(async (req, res) => {
-    const allocation = await service.create(req.user!.id, req.body);
+    const allocation = await service.create(req.user!.id, req.body, req.user!.role as "company" | "admin");
     res.status(201).json({ success: true, data: allocation });
+  }),
+);
+
+allocationRouter.get(
+  "/selected",
+  authenticate,
+  authorizeRoles("admin"),
+  asyncHandler(async (_req, res) => {
+    res.json({ success: true, data: await service.listSelectedForAdmin() });
   }),
 );
 

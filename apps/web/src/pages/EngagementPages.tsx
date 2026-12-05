@@ -28,7 +28,10 @@ export function ChatPage() {
   const { user } = useAppSelector((state) => state.auth);
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState("");
-  const [recipientId, setRecipientId] = useState("");
+  const [recipientIds, setRecipientIds] = useState<string[]>([]);
+  const [groupTitle, setGroupTitle] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [creationError, setCreationError] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -51,39 +54,57 @@ export function ChatPage() {
   });
 
   useEffect(() => {
-    if (!selectedId) return;
     const socket = getSocket();
     if (!socket) return;
-    socket.emit("chat:join", { conversationId: selectedId });
+    const refreshConversations = () => {
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      if (selectedId) {
+        socket.emit("chat:join", { conversationId: selectedId });
+        void queryClient.invalidateQueries({ queryKey: ["conversation-messages", selectedId] });
+      }
+    };
+    if (selectedId) socket.emit("chat:join", { conversationId: selectedId });
     const onMessage = (event: { conversationId: string }) => {
       if (event.conversationId === selectedId) {
         void queryClient.invalidateQueries({ queryKey: ["conversation-messages", selectedId] });
-        void queryClient.invalidateQueries({ queryKey: ["conversations"] });
       }
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
     };
     const onError = (event: { message?: string }) => setError(event.message ?? "Message could not be sent.");
     socket.on("message:new", onMessage);
+    socket.on("conversation:new", refreshConversations);
+    socket.on("connect", refreshConversations);
     socket.on("chat:error", onError);
     return () => {
       socket.off("message:new", onMessage);
+      socket.off("conversation:new", refreshConversations);
+      socket.off("connect", refreshConversations);
       socket.off("chat:error", onError);
     };
-  }, [selectedId, queryClient]);
+  }, [selectedId, queryClient, user]);
 
   const uniquePeers = contacts.data ?? [];
 
   async function startConversation() {
-    setError("");
+    if (!recipientIds.length || creating) return;
+    setCreationError("");
+    setCreating(true);
     try {
       const conversation = await apiRequest<Conversation>("/conversations", {
         method: "POST",
-        body: JSON.stringify({ participantIds: [recipientId] }),
+        body: JSON.stringify({
+          participantIds: recipientIds,
+          ...(recipientIds.length > 1 && groupTitle.trim() ? { title: groupTitle.trim() } : {}),
+        }),
       });
       setSelectedId(conversation._id);
-      setRecipientId("");
+      setRecipientIds([]);
+      setGroupTitle("");
       await queryClient.invalidateQueries({ queryKey: ["conversations"] });
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not start conversation.");
+      setCreationError(reason instanceof Error ? reason.message : "Could not start conversation.");
+    } finally {
+      setCreating(false);
     }
   }
 
@@ -183,12 +204,33 @@ export function ChatPage() {
       <div className="chat-layout">
         <aside className="surface-card chat-list">
           <div className="chat-start">
-            <label htmlFor="chat-recipient">Start a conversation</label>
-            <select id="chat-recipient" value={recipientId} onChange={(event) => setRecipientId(event.target.value)}>
-              <option value="">Choose a contact</option>
-              {uniquePeers.map((contact) => <option value={contact._id} key={contact._id}>{contact.name}</option>)}
-            </select>
-            <button className="button button-secondary" disabled={!recipientId} onClick={() => void startConversation()}>Start chat</button>
+            <fieldset className="chat-contacts" disabled={creating}>
+              <legend>Start a conversation</legend>
+              <p className="muted">Choose up to 9 contacts. Every pair in a group must have an eligible relationship.</p>
+              {uniquePeers.map((contact) => (
+                <label key={contact._id} className="chat-contact">
+                  <input type="checkbox" checked={recipientIds.includes(contact._id)}
+                    disabled={recipientIds.length >= 9 && !recipientIds.includes(contact._id)}
+                    onChange={(event) => {
+                      setRecipientIds((ids) => event.target.checked
+                        ? [...ids, contact._id] : ids.filter((id) => id !== contact._id));
+                      setCreationError("");
+                    }} />
+                  <span>{contact.name} <small>({contact.role})</small></span>
+                </label>
+              ))}
+            </fieldset>
+            {recipientIds.length > 1 && (
+              <>
+                <label htmlFor="chat-group-title">Group name (optional)</label>
+                <input id="chat-group-title" value={groupTitle} maxLength={120}
+                  disabled={creating} onChange={(event) => setGroupTitle(event.target.value)} />
+              </>
+            )}
+            <button type="button" className="button button-secondary" disabled={!recipientIds.length || creating} onClick={() => void startConversation()}>
+              {creating ? "Starting…" : recipientIds.length > 1 ? "Start group chat" : "Start chat"}
+            </button>
+            {creationError && <p className="error-message" role="alert">{creationError}</p>}
             {contacts.isLoading && <p className="muted">Loading contacts…</p>}
             {contacts.isError && <p className="error-message">Could not load chat contacts.</p>}
             {!contacts.isLoading && !contacts.isError && uniquePeers.length === 0 && (

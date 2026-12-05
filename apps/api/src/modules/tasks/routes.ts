@@ -4,8 +4,10 @@ import { authenticate, authorizeRoles } from "../../middleware/authenticate.js";
 import { validateBody } from "../../middleware/validate.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import * as service from "./service.js";
+import { milestoneRouter } from "../milestones/routes.js";
 
 export const taskRouter = Router();
+taskRouter.use("/milestones", milestoneRouter);
 
 taskRouter.get(
   "/me",

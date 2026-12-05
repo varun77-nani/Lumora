@@ -28,6 +28,16 @@ export function emitChatMessage(conversationId: string, message: unknown): void 
   }
 }
 
+export function announceConversation(conversationId: string, participantIds: string[]): void {
+  for (const namespace of Object.values(roleNamespaces)) {
+    for (const participantId of participantIds) {
+      const users = namespace.in(`user:${participantId}`);
+      users.socketsJoin(`conversation:${conversationId}`);
+      users.emit("conversation:new", { conversationId });
+    }
+  }
+}
+
 export function initSocket(server: import("node:http").Server): void {
   io = new Server(server, {
     cors: { origin: config.LUMORA_CORS_ORIGINS.split(",").map((origin) => origin.trim()), credentials: true },
