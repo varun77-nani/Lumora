@@ -31,10 +31,16 @@ export async function uploadPrivateAsset(
         overwrite,
         use_filename: false,
       },
-      (error, result) => {
-        if (error) {
-          reject(new AppError(502, "Document storage upload failed"));
-        } else if (!result) {
+     (error, result) => {
+  if (error) {
+    console.error("[Cloudinary Upload Error]", {
+      message: error.message,
+      name: error.name,
+      http_code: error.http_code,
+    });
+
+    reject(new AppError(502, "Document storage upload failed"));
+  } else if (!result) {
           reject(new AppError(502, "Document storage returned no upload result"));
         } else {
           resolve({ publicId: result.public_id, url: result.secure_url });
