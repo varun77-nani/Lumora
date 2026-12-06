@@ -28,21 +28,18 @@ const authRateLimit = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
-<<<<<<< HEAD
 const recoveryIpLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
 const recoveryEmailLimit = rateLimit({
   windowMs: 60 * 60 * 1000, limit: 3, standardHeaders: true, legacyHeaders: false,
   keyGenerator: (req) => createHash("sha256").update(req.body.email.toLowerCase()).digest("hex"),
 });
 const resetLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
-=======
 const twoFactorRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
   standardHeaders: true,
   legacyHeaders: false,
 });
->>>>>>> 4a93d08090a3baa3a16b6ba28a0759656b3bc2c3
 
 function setRefreshCookie(res: import("express").Response, token: string): void {
   res.cookie(cookieName, token, {
