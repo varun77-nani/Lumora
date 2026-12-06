@@ -20,6 +20,14 @@ import { recoverySettings, resetPassword, sendPasswordRecovery } from "./passwor
 
 export const authRouter = Router();
 const cookieName = "lumora_rt";
+authRouter.use((_req, res, next) => {
+  res.set({
+    "Cache-Control": "private, no-store, no-cache, must-revalidate",
+    Pragma: "no-cache",
+    Expires: "0",
+  });
+  next();
+});
 const authRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
@@ -40,13 +48,29 @@ const twoFactorRateLimit = rateLimit({
 });
 
 function setRefreshCookie(res: import("express").Response, token: string): void {
+  const secure = process.env.NODE_ENV === "production" || process.env.LUMORA_COOKIE_SECURE === "true";
   res.cookie(cookieName, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production" || process.env.LUMORA_COOKIE_SECURE === "true",
-    sameSite: "lax",
+    secure,
+    sameSite: secure ? "none" : "lax",
     path: "/api/v1/auth",
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
+}
+
+function sendLoginResponse(
+  res: import("express").Response,
+  result: Awaited<ReturnType<typeof service.login>>,
+): void {
+  if ("refreshToken" in result) {
+    const { refreshToken, ...data } = result;
+    setRefreshCookie(res, refreshToken);
+    res.json({ success: true, data });
+    return;
+  }
+
+  res.clearCookie(cookieName, { path: "/api/v1/auth" });
+  res.json({ success: true, data: result });
 }
 
 authRouter.post(
@@ -128,8 +152,7 @@ authRouter.post(
   validateBody(loginSchema),
   asyncHandler(async (req, res) => {
     const result = await service.login(req.body);
-    res.clearCookie(cookieName, { path: "/api/v1/auth" });
-    res.json({ success: true, data: result });
+    sendLoginResponse(res, result);
   }),
 );
 
@@ -139,8 +162,7 @@ authRouter.post(
   validateBody(z.object({ idToken: z.string().min(1).max(8192) })),
   asyncHandler(async (req, res) => {
     const result = await service.loginWithGoogle(req.body.idToken);
-    res.clearCookie(cookieName, { path: "/api/v1/auth" });
-    res.json({ success: true, data: result });
+    sendLoginResponse(res, result);
   }),
 );
 

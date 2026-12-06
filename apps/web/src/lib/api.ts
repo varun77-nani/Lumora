@@ -40,6 +40,7 @@ async function refreshAccessToken(): Promise<boolean> {
       const response = await fetch(`${apiBase}/auth/refresh`, {
         method: "POST",
         credentials: "include",
+        cache: "no-store",
       });
       if (!response.ok) {
         if (response.status === 401) {
@@ -88,6 +89,7 @@ export async function apiRequest<T>(
     ...init,
     headers,
     credentials: "include",
+    cache: path.startsWith("/auth/") ? "no-store" : init.cache,
   });
 
   if (response.status === 401 && retry && path !== "/auth/refresh") {
