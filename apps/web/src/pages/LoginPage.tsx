@@ -5,18 +5,21 @@ import type { AuthUser } from "@lumora/shared-types";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import {
   completeSignIn,
+  completeTwoFactorEnrollment,
   signIn,
   signInWithGoogle,
   type TwoFactorChallenge,
 } from "../features/auth/authSlice";
 import { LogoMark } from "../components/LogoMark";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { apiRequest } from "../lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "../lib/firebase";
 import type { ReactNode } from "react";
 
 type LoginStep =
   | { mode: "credentials" }
-  | { mode: "verify"; challengeToken: string };
+  | { mode: "verify"; challengeToken: string }
+  | { mode: "enroll"; challengeToken: string; secret: string; qrCodeDataUrl: string };
 
 export function LoginPage() {
   const dispatch = useAppDispatch();
@@ -30,9 +33,18 @@ export function LoginPage() {
 
   if (user) return <Navigate to={`/${user.role}`} replace />;
 
-  function finishSignIn(result: AuthUser | TwoFactorChallenge) {
+  async function finishSignIn(result: AuthUser | TwoFactorChallenge) {
     if ("twoFactorRequired" in result) {
       setStep({ mode: "verify", challengeToken: result.challengeToken });
+      return;
+    }
+    if ("twoFactorSetupRequired" in result) {
+      const setup = await apiRequest<{ secret: string; qrCodeDataUrl: string }>(
+        "/auth/login/2fa/setup",
+        { method: "POST", body: JSON.stringify({ challengeToken: result.challengeToken }) },
+        false,
+      );
+      setStep({ mode: "enroll", challengeToken: result.challengeToken, ...setup });
       return;
     }
     const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
@@ -58,12 +70,24 @@ export function LoginPage() {
         return;
       }
 
+      if (step.mode === "enroll") {
+        const result = await dispatch(completeTwoFactorEnrollment({
+          challengeToken: step.challengeToken,
+          code: String(form.get("code") ?? ""),
+        }));
+        if (completeTwoFactorEnrollment.fulfilled.match(result)) {
+          const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+          navigate(from ?? `/${result.payload.role}`, { replace: true });
+        }
+        return;
+      }
+
       const result = await dispatch(signIn({
         email: String(form.get("email") ?? ""),
         password: String(form.get("password") ?? ""),
       }));
       if (signIn.fulfilled.match(result)) {
-        finishSignIn(result.payload);
+        await finishSignIn(result.payload);
       }
     } catch (submitError) {
       setFormError(submitError instanceof Error ? submitError.message : "Unable to sign in");
@@ -85,7 +109,7 @@ export function LoginPage() {
       const credential = await signInWithPopup(getFirebaseAuth(), provider);
       const result = await dispatch(signInWithGoogle(await credential.user.getIdToken()));
       if (signInWithGoogle.fulfilled.match(result)) {
-        finishSignIn(result.payload);
+        await finishSignIn(result.payload);
       } else {
         setFormError(String(result.payload ?? result.error.message ?? "Unable to sign in with Google"));
       }
@@ -96,17 +120,27 @@ export function LoginPage() {
     }
   }
 
+  const isEnrollment = step.mode === "enroll";
   const isVerifying = step.mode === "verify";
 
   return (
     <AuthFrame
-      title={isVerifying ? "Verify your identity" : "Welcome back"}
-      subtitle={isVerifying
-        ? "Enter the current 6-digit code from Google Authenticator."
-        : "Sign in to continue to Lumora."}
+      title={isEnrollment ? "Set up Google Authenticator" : isVerifying ? "Verify your identity" : "Welcome back"}
+      subtitle={isEnrollment
+        ? "Scan the QR code with Google Authenticator, then enter its current 6-digit code."
+        : isVerifying
+          ? "Enter the current 6-digit code from Google Authenticator."
+          : "Sign in to continue to Lumora."}
     >
       <form className="form" onSubmit={submit}>
         {notice && step.mode === "credentials" && <p className="success-message" role="status">{notice}</p>}
+        {isEnrollment && (
+          <div className="login-setup">
+            <img className="totp-qr" src={step.qrCodeDataUrl} alt="Google Authenticator setup QR code" />
+            <p className="form-note">Scan with Google Authenticator, or enter this setup key manually:</p>
+            <code className="totp-secret">{step.secret}</code>
+          </div>
+        )}
         {step.mode !== "credentials" ? (
           <label>
             Google Authenticator code
@@ -122,7 +156,7 @@ export function LoginPage() {
         )}
         {(formError ?? error) && <p className="error-message" role="alert">{formError ?? error}</p>}
         <button className="button button-primary" disabled={busy}>
-          {busy ? "Please wait…" : isVerifying ? "Verify and sign in" : "Sign in"}
+          {busy ? "Please wait…" : isEnrollment ? "Verify and finish setup" : isVerifying ? "Verify and sign in" : "Sign in"}
         </button>
         {step.mode === "credentials" && (
           <>

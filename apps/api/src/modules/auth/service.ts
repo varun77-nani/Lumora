@@ -2,12 +2,7 @@ import bcrypt from "bcryptjs";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import type { AuthUser, PublicRole, Role, RoleRequestInfo } from "@lumora/shared-types";
 import type { z } from "zod";
-import {
-  loginSchema,
-  registerSchema,
-  twoFactorDisableSchema,
-  twoFactorEnrollmentSchema,
-} from "@lumora/shared-validation";
+import { loginSchema, registerSchema } from "@lumora/shared-validation";
 import { config } from "../../config/env.js";
 import { RoleAssignmentAudit } from "../users/role-audit.model.js";
 import { RoleRequest, type RoleRequestDocument } from "../users/role-request.model.js";
@@ -27,20 +22,6 @@ import { getFirebaseAdminAuth } from "./firebase-admin.js";
 
 type RegisterInput = z.infer<typeof registerSchema>;
 type LoginInput = z.infer<typeof loginSchema>;
-type TwoFactorIdentity = z.infer<typeof twoFactorEnrollmentSchema>;
-type TwoFactorDisableInput = z.infer<typeof twoFactorDisableSchema>;
-
-interface AuthSession {
-  user: AuthUser;
-  accessToken: string;
-  refreshToken: string;
-}
-
-type LoginResult = AuthSession | {
-  twoFactorRequired: true;
-  challengeToken: string;
-};
-
 const accessTtl = "15m";
 const refreshTtl = "7d";
 
@@ -81,6 +62,7 @@ function signRefreshToken(userId: string, refreshTokenVersion: number, role: Rol
   );
 }
 
+<<<<<<< HEAD
 function authenticatedSession(
   user: UserDocument,
   refreshTokenVersion = user.refreshTokenVersion,
@@ -98,6 +80,9 @@ function authenticatedSession(
 }
 
 function loginChallenge(user: UserDocument): LoginResult {
+=======
+function loginChallenge(user: UserDocument) {
+>>>>>>> 590ae779eead837968710645bb0bed0125d89a90
   if (user.twoFactorEnabled) {
     if (!user.twoFactorSecret) {
       throw new AppError(403, "Authenticator configuration unavailable; contact an administrator");
@@ -112,7 +97,18 @@ function loginChallenge(user: UserDocument): LoginResult {
     };
   }
 
+<<<<<<< HEAD
   return authenticatedSession(user);
+=======
+  return {
+    twoFactorSetupRequired: true as const,
+    challengeToken: jwt.sign(
+      { sub: String(user._id), purpose: "totp-setup", cv: user.credentialVersion ?? 0 },
+      config.LUMORA_JWT_ACCESS_SECRET,
+      { expiresIn: "10m" },
+    ),
+  };
+>>>>>>> 590ae779eead837968710645bb0bed0125d89a90
 }
 
 function roleRequestInfo(request: RoleRequestDocument): RoleRequestInfo {
@@ -246,6 +242,7 @@ export async function getTwoFactorStatus(userId: string): Promise<{ enabled: boo
   return { enabled: user.twoFactorEnabled };
 }
 
+<<<<<<< HEAD
 async function verifyIdentity(user: UserDocument, input: TwoFactorIdentity): Promise<void> {
   if (Boolean(input.password) === Boolean(input.idToken)) {
     throw new AppError(400, "Provide exactly one identity verification method");
@@ -261,29 +258,39 @@ async function verifyIdentity(user: UserDocument, input: TwoFactorIdentity): Pro
   const idToken = input.idToken;
   if (!idToken) throw new AppError(400, "Provide exactly one identity verification method");
   let identity: Awaited<ReturnType<typeof firebaseAuth.verifyIdToken>>;
+=======
+function verifyTwoFactorSetupChallenge(challengeToken: string): { userId: string; version: number } {
+  let payload: JwtPayload;
+>>>>>>> 590ae779eead837968710645bb0bed0125d89a90
   try {
-    identity = await firebaseAuth.verifyIdToken(idToken, true);
+    const verified = jwt.verify(challengeToken, config.LUMORA_JWT_ACCESS_SECRET);
+    if (typeof verified === "string") throw new Error("Invalid challenge");
+    payload = verified;
   } catch {
-    throw new AppError(401, "Google identity verification failed");
+    throw new AppError(401, "Invalid or expired authenticator setup");
   }
-  const now = Math.floor(Date.now() / 1000);
-  if (
-    identity.firebase?.sign_in_provider !== "google.com"
-    || !identity.email
-    || identity.email.toLowerCase() !== user.email.toLowerCase()
-    || identity.email_verified !== true
-    || now - identity.auth_time > 5 * 60
-    || identity.auth_time > now + 60
-  ) {
-    throw new AppError(401, "Reauthenticate with the Google account linked to this Lumora profile");
+  if (typeof payload.sub !== "string" || payload.purpose !== "totp-setup") {
+    throw new AppError(401, "Invalid or expired authenticator setup");
   }
+<<<<<<< HEAD
 }
 
 export async function beginTwoFactorEnrollment(userId: string, input: TwoFactorIdentity) {
   const user = await User.findById(userId).select("+passwordHash");
   if (!user || user.status !== "active") throw new AppError(401, "Account unavailable");
+=======
+  if (payload.cv !== undefined && (typeof payload.cv !== "number" || !Number.isInteger(payload.cv))) {
+    throw new AppError(401, "Invalid or expired authenticator setup");
+  }
+  return { userId: payload.sub, version: payload.cv ?? 0 };
+}
+
+export async function beginTwoFactorEnrollment(challengeToken: string) {
+  const { userId, version } = verifyTwoFactorSetupChallenge(challengeToken);
+  const user = await User.findById(userId).select("+twoFactorEnabled +credentialVersion");
+  if (!user || user.status !== "active" || (user.credentialVersion ?? 0) !== version) throw new AppError(401, "Account unavailable");
+>>>>>>> 590ae779eead837968710645bb0bed0125d89a90
   if (user.twoFactorEnabled) throw new AppError(409, "Two-factor authentication is already enabled");
-  await verifyIdentity(user, input);
 
   const secret = generateTotpSecret();
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
@@ -296,7 +303,12 @@ export async function beginTwoFactorEnrollment(userId: string, input: TwoFactorI
   return { secret, qrCodeDataUrl, expiresAt: expiresAt.toISOString() };
 }
 
+<<<<<<< HEAD
 export async function completeTwoFactorEnrollment(userId: string, activeRole: Role, code: string) {
+=======
+export async function completeTwoFactorEnrollment(challengeToken: string, code: string) {
+  const { userId, version } = verifyTwoFactorSetupChallenge(challengeToken);
+>>>>>>> 590ae779eead837968710645bb0bed0125d89a90
   const user = await User.findById(userId)
     .select("+refreshTokenVersion +twoFactorPendingSecret +twoFactorPendingExpiresAt +twoFactorLastUsedCounter");
   if (
@@ -336,8 +348,11 @@ export async function completeTwoFactorEnrollment(userId: string, activeRole: Ro
     throw new AppError(401, "Authenticator setup has expired or was already completed");
   }
 
-  const refreshTokenVersion = (user.refreshTokenVersion ?? 0) + 1;
+  const activeRole = resolveActiveRole(user);
+  if (!activeRole) throw new AppError(403, "This account has no approved role");
+  const id = String(user._id);
   return {
+<<<<<<< HEAD
     enabled: true as const,
     ...authenticatedSession(user, refreshTokenVersion, activeRole),
   };
@@ -388,6 +403,11 @@ export async function disableTwoFactor(
   return {
     enabled: false as const,
     ...authenticatedSession(user, refreshTokenVersion, activeRole),
+=======
+    user: publicUser(user, activeRole),
+    accessToken: signAccessToken(id, activeRole, version),
+    refreshToken: signRefreshToken(id, (user.refreshTokenVersion ?? 0) + 1, activeRole, version),
+>>>>>>> 590ae779eead837968710645bb0bed0125d89a90
   };
 }
 
@@ -408,7 +428,7 @@ export async function refresh(token: string | undefined) {
   }
 
   const user = await User.findById(payload.sub).select("+refreshTokenVersion +credentialVersion");
-  if (!user || user.status !== "active" || user.refreshTokenVersion !== payload.ver ||
+  if (!user || user.status !== "active" || !user.twoFactorEnabled || user.refreshTokenVersion !== payload.ver ||
     (payload.cv ?? 0) !== (user.credentialVersion ?? 0)) {
     throw new AppError(401, "Refresh token has been revoked");
   }

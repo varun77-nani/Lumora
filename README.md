@@ -68,10 +68,16 @@ passphrase, especially in shared or deployed environments.
 
 - Registration for public roles and native email/password sign-in with
   optional Firebase Google sign-in for existing accounts with verified email,
+<<<<<<< HEAD
   optional Google Authenticator TOTP enrollment from account security settings,
   six-digit verification on sign-ins only when enabled, Lumora JWT access
   tokens, rotating refresh-token cookies, role authorization, rate limits,
   and SMTP password recovery.
+=======
+  mandatory Google Authenticator TOTP enrollment, six-digit verification on
+  subsequent logins, Lumora JWT access tokens, rotating refresh-token cookies,
+  role authorization, rate limits, and SMTP password recovery.
+>>>>>>> 590ae779eead837968710645bb0bed0125d89a90
 - Student and company profiles; internship draft creation, company verification
   and publishing, public search, application submission, and company review.
 - Allocation of selected applicants, mentor assignment by an administrator,

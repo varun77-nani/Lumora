@@ -6,7 +6,8 @@ type NewAccountRole = Exclude<Role, "admin">;
 interface Credentials { email: string; password: string }
 interface Registration extends Credentials { name: string; role: NewAccountRole }
 export type TwoFactorChallenge =
-  { twoFactorRequired: true; challengeToken: string };
+  | { twoFactorRequired: true; challengeToken: string }
+  | { twoFactorSetupRequired: true; challengeToken: string };
 interface AuthState {
   user: AuthUser | null;
   status: "loading" | "ready";
@@ -32,6 +33,7 @@ export const signIn = createAsyncThunk(
         user?: AuthUser;
         accessToken?: string;
         twoFactorRequired?: true;
+        twoFactorSetupRequired?: true;
         challengeToken?: string;
       }>("/auth/login", {
         method: "POST",
@@ -40,6 +42,10 @@ export const signIn = createAsyncThunk(
       if (result.twoFactorRequired && result.challengeToken) {
         setAccessToken(null);
         return { twoFactorRequired: true, challengeToken: result.challengeToken } satisfies TwoFactorChallenge;
+      }
+      if (result.twoFactorSetupRequired && result.challengeToken) {
+        setAccessToken(null);
+        return { twoFactorSetupRequired: true, challengeToken: result.challengeToken } satisfies TwoFactorChallenge;
       }
       if (!result.user || !result.accessToken) {
         throw new Error("The server returned an invalid login response");
@@ -60,6 +66,7 @@ export const signInWithGoogle = createAsyncThunk(
         user?: AuthUser;
         accessToken?: string;
         twoFactorRequired?: true;
+        twoFactorSetupRequired?: true;
         challengeToken?: string;
       }>("/auth/google", {
         method: "POST",
@@ -68,6 +75,10 @@ export const signInWithGoogle = createAsyncThunk(
       if (result.twoFactorRequired && result.challengeToken) {
         setAccessToken(null);
         return { twoFactorRequired: true, challengeToken: result.challengeToken } satisfies TwoFactorChallenge;
+      }
+      if (result.twoFactorSetupRequired && result.challengeToken) {
+        setAccessToken(null);
+        return { twoFactorSetupRequired: true, challengeToken: result.challengeToken } satisfies TwoFactorChallenge;
       }
       if (!result.user || !result.accessToken) {
         throw new Error("The server returned an invalid Google sign-in response");
@@ -92,6 +103,22 @@ export const completeSignIn = createAsyncThunk(
       return result.user;
     } catch (error) {
       return rejectWithValue(error instanceof Error ? error.message : "Unable to verify authentication code");
+    }
+  },
+);
+
+export const completeTwoFactorEnrollment = createAsyncThunk(
+  "auth/completeTwoFactorEnrollment",
+  async (challenge: { challengeToken: string; code: string }, { rejectWithValue }) => {
+    try {
+      const result = await apiRequest<{ user: AuthUser; accessToken: string }>("/auth/login/2fa/setup/complete", {
+        method: "POST",
+        body: JSON.stringify(challenge),
+      });
+      setAccessToken(result.accessToken);
+      return result.user;
+    } catch (error) {
+      return rejectWithValue(error instanceof Error ? error.message : "Unable to complete authenticator setup");
     }
   },
 );
@@ -155,7 +182,7 @@ const authSlice = createSlice({
       })
       .addCase(signIn.pending, (state) => { state.error = null; })
       .addCase(signIn.fulfilled, (state, action) => {
-        if ("twoFactorRequired" in action.payload) {
+        if ("twoFactorRequired" in action.payload || "twoFactorSetupRequired" in action.payload) {
           state.user = null;
         } else {
           state.user = action.payload;
@@ -166,7 +193,7 @@ const authSlice = createSlice({
       })
       .addCase(signInWithGoogle.pending, (state) => { state.error = null; })
       .addCase(signInWithGoogle.fulfilled, (state, action) => {
-        if ("twoFactorRequired" in action.payload) {
+        if ("twoFactorRequired" in action.payload || "twoFactorSetupRequired" in action.payload) {
           state.user = null;
         } else {
           state.user = action.payload;
@@ -179,6 +206,11 @@ const authSlice = createSlice({
       .addCase(completeSignIn.fulfilled, (state, action) => { state.user = action.payload; })
       .addCase(completeSignIn.rejected, (state, action) => {
         state.error = String(action.payload ?? action.error.message ?? "Unable to verify authentication code");
+      })
+      .addCase(completeTwoFactorEnrollment.pending, (state) => { state.error = null; })
+      .addCase(completeTwoFactorEnrollment.fulfilled, (state, action) => { state.user = action.payload; })
+      .addCase(completeTwoFactorEnrollment.rejected, (state, action) => {
+        state.error = String(action.payload ?? action.error.message ?? "Unable to complete authenticator setup");
       })
       .addCase(registerAccount.pending, (state) => { state.error = null; })
       .addCase(registerAccount.fulfilled, (state) => { state.user = null; })
