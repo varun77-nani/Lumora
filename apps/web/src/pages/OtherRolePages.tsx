@@ -173,9 +173,17 @@ export function AdminDashboard() {
                       aria-label={`Reason for revoking a role from ${item.name}`}
                       placeholder="Reason (at least 8 characters)"
                       value={revokeReason[item._id] ?? ""}
-                      onChange={(event) => setRevokeReason((current) => ({ ...current, [item._id]: event.currentTarget.value }))}
+                      maxLength={1000}
+                      onChange={(event) => {
+                        const reason = event.currentTarget.value;
+                        setRevokeReason((current) => ({ ...current, [item._id]: reason }));
+                      }}
                     />
+                    {roleToRevoke[item._id] && (revokeReason[item._id] ?? "").trim().length < 8 && (
+                      <p className="muted">Enter a reason of at least 8 characters to revoke this role.</p>
+                    )}
                     <button
+                      type="button"
                       className="button button-quiet"
                       disabled={item._id === currentUserId || item.roles.length <= 1 || !roleToRevoke[item._id] || (revokeReason[item._id] ?? "").trim().length < 8 || revokeRole.isPending}
                       onClick={() => {
