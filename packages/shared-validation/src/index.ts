@@ -27,6 +27,8 @@ export const twoFactorLoginSchema = z.object({
   code: z.string().regex(/^\d{6}$/),
 });
 
+export const twoFactorChallengeSchema = twoFactorLoginSchema.pick({ challengeToken: true });
+
 export const twoFactorCodeSchema = z.object({
   code: z.string().regex(/^\d{6}$/),
 });

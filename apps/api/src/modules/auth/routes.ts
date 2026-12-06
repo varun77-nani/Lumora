@@ -7,9 +7,7 @@ import {
   registerSchema,
   roleRequestSchema,
   switchRoleSchema,
-  twoFactorCodeSchema,
-  twoFactorDisableSchema,
-  twoFactorEnrollmentSchema,
+  twoFactorChallengeSchema,
   twoFactorLoginSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
@@ -28,21 +26,18 @@ const authRateLimit = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
-<<<<<<< HEAD
 const recoveryIpLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
 const recoveryEmailLimit = rateLimit({
   windowMs: 60 * 60 * 1000, limit: 3, standardHeaders: true, legacyHeaders: false,
   keyGenerator: (req) => createHash("sha256").update(req.body.email.toLowerCase()).digest("hex"),
 });
 const resetLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
-=======
 const twoFactorRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
   standardHeaders: true,
   legacyHeaders: false,
 });
->>>>>>> 4a93d08090a3baa3a16b6ba28a0759656b3bc2c3
 
 function setRefreshCookie(res: import("express").Response, token: string): void {
   res.cookie(cookieName, token, {
@@ -52,19 +47,6 @@ function setRefreshCookie(res: import("express").Response, token: string): void 
     path: "/api/v1/auth",
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
-}
-
-function sendAuthenticationResult(
-  res: import("express").Response,
-  result: Awaited<ReturnType<typeof service.login>>,
-): void {
-  if ("refreshToken" in result) {
-    const { refreshToken, ...data } = result;
-    setRefreshCookie(res, refreshToken);
-    res.json({ success: true, data });
-    return;
-  }
-  res.json({ success: true, data: result });
 }
 
 authRouter.post(
@@ -147,7 +129,7 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     const result = await service.login(req.body);
     res.clearCookie(cookieName, { path: "/api/v1/auth" });
-    sendAuthenticationResult(res, result);
+    res.json({ success: true, data: result });
   }),
 );
 
@@ -158,41 +140,26 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     const result = await service.loginWithGoogle(req.body.idToken);
     res.clearCookie(cookieName, { path: "/api/v1/auth" });
-    sendAuthenticationResult(res, result);
+    res.json({ success: true, data: result });
   }),
 );
 
 authRouter.post(
-  "/2fa/setup",
+  "/login/2fa/setup",
   twoFactorRateLimit,
-  authenticate,
-  validateBody(twoFactorEnrollmentSchema),
+  validateBody(twoFactorChallengeSchema),
   asyncHandler(async (req, res) => {
-    const enrollment = await service.beginTwoFactorEnrollment(req.user!.id, req.body);
+    const enrollment = await service.beginTwoFactorEnrollment(req.body.challengeToken);
     res.json({ success: true, data: enrollment });
   }),
 );
 
 authRouter.post(
-  "/2fa/setup/complete",
+  "/login/2fa/setup/complete",
   twoFactorRateLimit,
-  authenticate,
-  validateBody(twoFactorCodeSchema),
+  validateBody(twoFactorLoginSchema),
   asyncHandler(async (req, res) => {
-    const result = await service.completeTwoFactorEnrollment(req.user!.id, req.user!.role, req.body.code);
-    const { refreshToken, ...data } = result;
-    setRefreshCookie(res, refreshToken);
-    res.json({ success: true, data });
-  }),
-);
-
-authRouter.post(
-  "/2fa/disable",
-  twoFactorRateLimit,
-  authenticate,
-  validateBody(twoFactorDisableSchema),
-  asyncHandler(async (req, res) => {
-    const result = await service.disableTwoFactor(req.user!.id, req.user!.role, req.body);
+    const result = await service.completeTwoFactorEnrollment(req.body.challengeToken, req.body.code);
     const { refreshToken, ...data } = result;
     setRefreshCookie(res, refreshToken);
     res.json({ success: true, data });
