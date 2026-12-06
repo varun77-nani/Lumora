@@ -1,15 +1,17 @@
 import { v2 as cloudinary } from "cloudinary";
+import { extname } from "node:path";
+import { stringify } from "node:querystring";
 import { config } from "../config/env.js";
 import { AppError } from "../utils/AppError.js";
 
 if (config.LUMORA_CLOUDINARY_URL) {
   const credentials = new URL(config.LUMORA_CLOUDINARY_URL);
-  cloudinary.config({
-    cloud_name: credentials.hostname,
-    api_key: credentials.username,
-    api_secret: credentials.password,
-    secure: true,
-  });
+ cloudinary.config({
+  cloud_name: credentials.hostname,
+  api_key: decodeURIComponent(credentials.username),
+  api_secret: decodeURIComponent(credentials.password),
+  secure: true,
+});
 }
 
 export async function uploadPrivateAsset(
@@ -55,11 +57,26 @@ export function privateDownloadUrl(publicId: string, fileName: string): string {
   if (!config.LUMORA_CLOUDINARY_URL) {
     throw new AppError(503, "Private document storage is not configured");
   }
-  return cloudinary.utils.private_download_url(publicId, fileName, {
-    resource_type: "raw",
+  const format = extname(fileName).slice(1).toLowerCase();
+  if (format !== "pdf" && format !== "docx") {
+    throw new AppError(422, "Private document filename must end in .pdf or .docx");
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const params = cloudinary.utils.sign_request({
+    timestamp,
+    public_id: publicId,
+    format,
     type: "authenticated",
-    expires_at: Math.floor(Date.now() / 1000) + 600,
+    attachment: true,
+    target_filename: fileName,
+    expires_at: timestamp + 600,
   });
+  const downloadEndpoint = cloudinary.utils.api_url("download", {
+    resource_type: "raw",
+  });
+
+  return `${downloadEndpoint}?${stringify(params)}`;
 }
 
 export async function deletePrivateAsset(publicId: string): Promise<void> {

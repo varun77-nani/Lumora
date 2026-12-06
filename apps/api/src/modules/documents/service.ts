@@ -60,6 +60,7 @@ export async function upload(
   }
   assertPdfOrDocx(file);
   await assertRelatedEntityAccess(ownerId, ownerRole, relatedEntity);
+  const fileExtension = file.mimetype === "application/pdf" ? ".pdf" : ".docx";
 
   const documentId = new Types.ObjectId();
   const stored = await uploadPrivateAsset(
@@ -77,7 +78,7 @@ export async function upload(
       publicId: stored.publicId,
       url: stored.url,
       mimeType: file.mimetype,
-      originalName: sanitizeFileName(file.originalname),
+      originalName: sanitizeFileName(file.originalname, fileExtension),
       sizeBytes: file.size,
       relatedEntity: relatedEntity
         ? {
@@ -148,8 +149,10 @@ export async function getDownloadUrl(documentId: string, userId: string, role: R
   }
   if (!allowed) throw new AppError(403, "You cannot access this document");
 
+  const fileExtension = document.mimeType === "application/pdf" ? ".pdf" : ".docx";
+  const fileName = sanitizeFileName(document.originalName, fileExtension);
   return {
-    url: privateDownloadUrl(document.publicId, document.originalName),
+    url: privateDownloadUrl(document.publicId, fileName),
     expiresInSeconds: 600,
   };
 }

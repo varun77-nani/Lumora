@@ -465,6 +465,8 @@ export function StudentProfilePage() {
   const [uploadError, setUploadError] = useState("");
   const [uploadMessage, setUploadMessage] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
+  const [downloadingResume, setDownloadingResume] = useState(false);
   const profile = useQuery({
     queryKey: ["student-profile"],
     queryFn: () => apiRequest<StudentProfile>("/students/me"),
@@ -493,6 +495,23 @@ export function StudentProfilePage() {
       setUploadError(reason instanceof Error ? reason.message : "Could not upload resume.");
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function downloadResume() {
+    const documentId = profile.data?.resumeDocumentId;
+    if (!documentId) return;
+
+    setDownloadingResume(true);
+    setDownloadError("");
+    try {
+      const { url } = await apiRequest<{ url: string }>(`/documents/${documentId}/download`);
+      if (!url) throw new Error("The server did not return a download URL.");
+      window.location.assign(url);
+    } catch (reason) {
+      setDownloadError(reason instanceof Error ? reason.message : "Could not download resume.");
+    } finally {
+      setDownloadingResume(false);
     }
   }
 
@@ -527,6 +546,19 @@ export function StudentProfilePage() {
         </label>
         {uploadError && <p className="error-message" role="alert">{uploadError}</p>}
         {uploadMessage && <p className="success-message" role="status">{uploadMessage}</p>}
+        {profile.data?.resumeDocumentId && (
+          <div>
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={downloadingResume}
+              onClick={() => void downloadResume()}
+            >
+              {downloadingResume ? "Preparing download…" : "Download Resume"}
+            </button>
+            {downloadError && <p className="error-message" role="alert">{downloadError}</p>}
+          </div>
+        )}
         <button className="button button-primary" disabled={uploading}>
           {uploading ? "Uploading…" : "Upload resume"}
         </button>

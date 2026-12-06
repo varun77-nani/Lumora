@@ -5,6 +5,7 @@ import { apiRequest } from "../lib/api";
 type Experience = { company: string; role: string; startMonth?: string; endMonth?: string; summary?: string };
 type Certification = { name: string; issuer?: string; issueMonth?: string; credentialUrl?: string };
 export interface StudentProfile {
+  resumeDocumentId?: string | null;
   college?: string;
   degree?: string;
   branch?: string;

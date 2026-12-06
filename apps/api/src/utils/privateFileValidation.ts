@@ -1,3 +1,4 @@
+import { extname } from "node:path";
 import { AppError } from "./AppError.js";
 
 export const MAX_PRIVATE_FILE_BYTES = 10 * 1024 * 1024;
@@ -14,6 +15,17 @@ export function assertPdfOrDocx(file: Express.Multer.File): void {
   }
 }
 
-export function sanitizeFileName(fileName: string): string {
-  return fileName.replace(/[^\w .()-]/g, "_").slice(0, 255) || "file";
+export function sanitizeFileName(
+  fileName: string,
+  expectedExtension?: ".pdf" | ".docx",
+): string {
+  const sanitized = fileName.replace(/[^\w .()-]/g, "_") || "file";
+  const existingExtension = extname(sanitized)
+    || (/^\.(pdf|docx)$/i.test(sanitized) ? sanitized : "");
+  const extension = expectedExtension ?? existingExtension;
+  const baseName = existingExtension
+    ? sanitized.slice(0, -existingExtension.length)
+    : sanitized;
+  const maxBaseLength = Math.max(1, 255 - extension.length);
+  return `${baseName.slice(0, maxBaseLength) || "file"}${extension}`;
 }

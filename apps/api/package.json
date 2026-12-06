@@ -11,7 +11,7 @@
     "users:migrate-roles": "tsx scripts/migrate-user-roles.ts",
     "lint": "tsc --noEmit -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "tsx --test test/roles.test.ts test/chat.test.ts test/reminders.test.ts test/internship-search.test.ts test/student-profile.test.ts test/submission-documents.test.ts test/auth.test.ts"
+    "test": "tsx --test test/roles.test.ts test/chat.test.ts test/reminders.test.ts test/internship-search.test.ts test/student-profile.test.ts test/submission-documents.test.ts test/auth.test.ts test/private-download.test.ts"
   },
   "dependencies": {
     "@lumora/shared-types": "workspace:*",
