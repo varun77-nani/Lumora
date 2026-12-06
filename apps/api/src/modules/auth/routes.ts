@@ -149,7 +149,7 @@ authRouter.post(
   twoFactorRateLimit,
   validateBody(twoFactorChallengeSchema),
   asyncHandler(async (req, res) => {
-    const enrollment = await service.beginTwoFactorEnrollment(req.body.challengeToken);
+    const enrollment = await service.beginTwoFactorEnrollment(req.user!.id, req.body);
     res.json({ success: true, data: enrollment });
   }),
 );
@@ -159,7 +159,11 @@ authRouter.post(
   twoFactorRateLimit,
   validateBody(twoFactorLoginSchema),
   asyncHandler(async (req, res) => {
-    const result = await service.completeTwoFactorEnrollment(req.body.challengeToken, req.body.code);
+    const result = await service.completeTwoFactorEnrollment(
+  req.user!.id,
+  req.user!.role,
+  req.body.code
+)
     const { refreshToken, ...data } = result;
     setRefreshCookie(res, refreshToken);
     res.json({ success: true, data });
