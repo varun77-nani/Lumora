@@ -1,4 +1,4 @@
-import type { ApiResponse, AuthUser } from "@lumora/shared-types";
+import type { AuthUser } from "@lumora/shared-types";
 
 const apiBase = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 let accessToken = localStorage.getItem("lumora_at");
@@ -42,13 +42,27 @@ async function refreshAccessToken(): Promise<boolean> {
         credentials: "include",
       });
       if (!response.ok) {
-        setAccessToken(null);
-        return false;
+        if (response.status === 401) {
+          setAccessToken(null);
+          return false;
+        }
+        const result = await readJson<{
+          success?: boolean;
+          data?: { accessToken?: string };
+          message?: string;
+        }>(response);
+        throw new ApiError(result?.message ?? `Session refresh failed (${response.status})`, response.status);
       }
-      const result = await readJson<ApiResponse<{ accessToken: string }>>(response);
+      const result = await readJson<{
+        success?: boolean;
+        data?: { accessToken?: string };
+        message?: string;
+      }>(response);
+      if (result?.success === false) {
+        throw new ApiError(result.message ?? "Session refresh failed", response.status);
+      }
       if (!result?.data?.accessToken) {
-        setAccessToken(null);
-        return false;
+        throw new ApiError("The server returned an invalid session refresh response", 502);
       }
       setAccessToken(result.data.accessToken);
       return true;

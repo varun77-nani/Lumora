@@ -47,8 +47,16 @@ export function LoginPage() {
       setStep({ mode: "enroll", challengeToken: result.challengeToken, ...setup });
       return;
     }
-    const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-    navigate(from ?? `/${result.role}`, { replace: true });
+    navigate(getReturnLocation(result.role), { replace: true });
+  }
+
+  function getReturnLocation(role: AuthUser["role"]): string {
+    const from = (location.state as {
+      from?: { pathname?: string; search?: string; hash?: string };
+    } | null)?.from;
+    return from?.pathname
+      ? `${from.pathname}${from.search ?? ""}${from.hash ?? ""}`
+      : `/${role}`;
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -64,8 +72,7 @@ export function LoginPage() {
           code: String(form.get("code") ?? ""),
         }));
         if (completeSignIn.fulfilled.match(result)) {
-          const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-          navigate(from ?? `/${result.payload.role}`, { replace: true });
+          navigate(getReturnLocation(result.payload.role), { replace: true });
         }
         return;
       }
@@ -76,8 +83,7 @@ export function LoginPage() {
           code: String(form.get("code") ?? ""),
         }));
         if (completeTwoFactorEnrollment.fulfilled.match(result)) {
-          const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-          navigate(from ?? `/${result.payload.role}`, { replace: true });
+          navigate(getReturnLocation(result.payload.role), { replace: true });
         }
         return;
       }

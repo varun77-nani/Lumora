@@ -1,6 +1,6 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import type { AuthUser, Role } from "@lumora/shared-types";
-import { apiRequest, setAccessToken } from "../../lib/api";
+import { ApiError, apiRequest, setAccessToken } from "../../lib/api";
 
 type NewAccountRole = Exclude<Role, "admin">;
 interface Credentials { email: string; password: string }
@@ -10,19 +10,23 @@ export type TwoFactorChallenge =
   | { twoFactorSetupRequired: true; challengeToken: string };
 interface AuthState {
   user: AuthUser | null;
-  status: "loading" | "ready";
+  status: "loading" | "ready" | "error";
   error: string | null;
 }
 
 const initialState: AuthState = {
   user: null,
-  status: localStorage.getItem("lumora_at") ? "loading" : "ready",
+  status: "loading",
   error: null,
 };
 
 export const loadSession = createAsyncThunk("auth/loadSession", async () => {
-  if (!localStorage.getItem("lumora_at")) return null;
-  return apiRequest<AuthUser>("/auth/me");
+  try {
+    return await apiRequest<AuthUser>("/auth/me");
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null;
+    throw error;
+  }
 });
 
 export const signIn = createAsyncThunk(
@@ -171,14 +175,18 @@ const authSlice = createSlice({
   },
   extraReducers(builder) {
     builder
+      .addCase(loadSession.pending, (state) => {
+        state.status = "loading";
+        state.error = null;
+      })
       .addCase(loadSession.fulfilled, (state, action) => {
         state.user = action.payload;
         state.status = "ready";
       })
-      .addCase(loadSession.rejected, (state) => {
-        setAccessToken(null);
+      .addCase(loadSession.rejected, (state, action) => {
         state.user = null;
-        state.status = "ready";
+        state.status = "error";
+        state.error = action.error.message ?? "Could not verify your session.";
       })
       .addCase(signIn.pending, (state) => { state.error = null; })
       .addCase(signIn.fulfilled, (state, action) => {
