@@ -14,6 +14,23 @@ type UpdateInput = Omit<z.infer<typeof updateInternshipSchema>, "durationMonths"
   stipendAmount?: number | null;
 };
 
+function combinedStudentSkills(profile: {
+  skills?: { name: string; level: string }[];
+  resumeParsed?: { skills?: string[] };
+}): { name: string; level: string }[] {
+  const skills = [...(profile.skills ?? [])];
+  const knownSkills = new Set(skills.map(({ name }) => name.trim().toLocaleLowerCase()));
+  for (const name of profile.resumeParsed?.skills ?? []) {
+    const normalized = name.trim();
+    const key = normalized.toLocaleLowerCase();
+    if (normalized && !knownSkills.has(key)) {
+      skills.push({ name: normalized, level: "intermediate" });
+      knownSkills.add(key);
+    }
+  }
+  return skills;
+}
+
 async function companyForUser(userId: string) {
   const company = await CompanyProfile.findOne({ userId }).select("_id verificationStatus").lean();
   if (!company) throw new AppError(404, "Company profile not found");
@@ -104,7 +121,10 @@ export async function recommendedForStudent(userId: string) {
   if (!profile) throw new AppError(404, "Student profile not found");
   if (internships.length === 0) return [];
 
-  const matches = await aiClient.match(profile, internships);
+  const matches = await aiClient.match({
+    ...profile,
+    skills: combinedStudentSkills(profile),
+  }, internships);
   const byId = new Map(matches.map((match) => [match.internship_id, match]));
   return internships
     .map((internship) => ({
@@ -117,11 +137,11 @@ export async function recommendedForStudent(userId: string) {
 
 export async function skillGapForStudent(userId: string, internshipId: string) {
   const [profile, internship] = await Promise.all([
-    StudentProfile.findOne({ userId }).select("skills").lean(),
+    StudentProfile.findOne({ userId }).select("skills resumeParsed.skills").lean(),
     getPublic(internshipId),
   ]);
   if (!profile) throw new AppError(404, "Student profile not found");
-  const studentSkills = (profile.skills ?? []).map((skill) => skill.name);
+  const studentSkills = combinedStudentSkills(profile).map((skill) => skill.name);
   return aiClient.skillGap(studentSkills, internship.requiredSkills);
 }
 

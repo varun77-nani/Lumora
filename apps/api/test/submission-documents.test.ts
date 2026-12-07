@@ -151,13 +151,16 @@ test("failed persistence removes the private upload; oversized uploads are rejec
 });
 
 test("DOCX attachments must match the private document signature checks", async () => {
-  const { assertPdfOrDocx } = await import("../src/utils/privateFileValidation.js");
+  const { assertPdf, assertPdfOrDocx } = await import("../src/utils/privateFileValidation.js");
   const file = {
+    originalname: "work.docx",
     mimetype: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     buffer: Buffer.concat([Buffer.from([0x50, 0x4b]), Buffer.from("word/document.xml")]),
   } as Express.Multer.File;
   assert.doesNotThrow(() => assertPdfOrDocx(file));
   assert.throws(() => assertPdfOrDocx({ ...file, buffer: Buffer.from("not docx") }), /valid PDF or DOCX/);
+  assert.throws(() => assertPdf(file), /valid PDF file/);
+  assert.throws(() => assertPdfOrDocx({ ...file, originalname: "work.pdf" }), /valid PDF or DOCX/);
 });
 
 test.after(async () => {

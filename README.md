@@ -68,20 +68,15 @@ passphrase, especially in shared or deployed environments.
 
 - Registration for public roles and native email/password sign-in with
   optional Firebase Google sign-in for existing accounts with verified email,
-<<<<<<< HEAD
   optional Google Authenticator TOTP enrollment from account security settings,
   six-digit verification on sign-ins only when enabled, Lumora JWT access
   tokens, rotating refresh-token cookies, role authorization, rate limits,
   and SMTP password recovery.
-=======
-  mandatory Google Authenticator TOTP enrollment, six-digit verification on
-  subsequent logins, Lumora JWT access tokens, rotating refresh-token cookies,
-  role authorization, rate limits, and SMTP password recovery.
->>>>>>> 590ae779eead837968710645bb0bed0125d89a90
 - Student and company profiles; internship draft creation, company verification
   and publishing, public search, application submission, and company review.
-- Allocation of selected applicants, mentor assignment by an administrator,
-  company-side intern/mentor management, task creation and submission,
+- Allocation of selected applicants, company assignment of mentors to
+  allocations, administrator assignment of mentors to companies, task creation
+  and submission,
   mentor submission reviews and feedback, attendance, and mentor/student
   evaluations. Task submissions can include one private PDF/DOCX up to 10 MB;
   only the submitting student and the task's assigned mentor can request its
@@ -99,8 +94,10 @@ passphrase, especially in shared or deployed environments.
 - Private PDF/DOCX resume upload with owner and company-application access
   checks, asynchronous resume analysis, and expiring download links. Cloudinary
   credentials are required to enable document storage.
-- Company/admin completion of internship allocations, queued PDF certificate
-  generation, student downloads, and public hash-based verification.
+- Completion of internship allocations plus a mentor's final evaluation
+  automatically queues a private PDF certificate for student download and
+  public hash-based verification. Company/admin users can retry failed
+  generation.
 - AI service endpoints for resume parsing, internship matching, and skill-gap
   analysis. Resume fetches are restricted to configured HTTPS hosts.
 - Role-aware web routes and initial student, company, mentor, and administrator

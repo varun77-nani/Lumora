@@ -124,6 +124,65 @@ test("editing clears optional amounts and deletion still enforces ownership and 
   }
 });
 
+test("recommendations and skill gaps include parsed resume skills without duplicating profile skills", async (t) => {
+  process.env.LUMORA_MONGO_URI = "mongodb://localhost/test";
+  process.env.LUMORA_JWT_ACCESS_SECRET = "a".repeat(32);
+  process.env.LUMORA_JWT_REFRESH_SECRET = "b".repeat(32);
+  const { Internship } = await import("../src/modules/internships/model.js");
+  const { StudentProfile } = await import("../src/modules/students/model.js");
+  const { aiClient } = await import("../src/integrations/aiClient.js");
+  const { recommendedForStudent, skillGapForStudent } = await import("../src/modules/internships/service.js");
+
+  const profile = {
+    skills: [{ name: "TypeScript", level: "advanced" }],
+    resumeParsed: { skills: ["TypeScript", "React"] },
+  };
+  const internship = {
+    _id: "internship-id",
+    requiredSkills: ["React"],
+  };
+  t.mock.method(StudentProfile, "findOne", (() => {
+    const query = {
+      select: () => query,
+      lean: async () => profile,
+    };
+    return query;
+  }) as never);
+  t.mock.method(Internship, "find", (() => {
+    const chain = {
+      sort: () => chain,
+      limit: () => chain,
+      lean: async () => [internship],
+    };
+    return chain;
+  }) as never);
+  t.mock.method(Internship, "findOne", (() => ({
+    lean: async () => internship,
+  })) as never);
+  const match = t.mock.method(aiClient, "match", async (student) => {
+    assert.deepEqual(student.skills, [
+      { name: "TypeScript", level: "advanced" },
+      { name: "React", level: "intermediate" },
+    ]);
+    return [{
+      internship_id: "internship-id",
+      score: 100,
+      matched_skills: ["React"],
+      missing_skills: [],
+      rationale: "match",
+    }];
+  });
+  const skillGap = t.mock.method(aiClient, "skillGap", async (studentSkills) => {
+    assert.deepEqual(studentSkills, ["TypeScript", "React"]);
+    return { gaps: [], coverage_pct: 100 };
+  });
+
+  assert.equal((await recommendedForStudent("student-id")).length, 1);
+  assert.equal(match.mock.callCount(), 1);
+  assert.equal((await skillGapForStudent("student-id", "internship-id")).coverage_pct, 100);
+  assert.equal(skillGap.mock.callCount(), 1);
+});
+
 test("MongoDB filters the entire result set before pagination", { skip: !process.env.LUMORA_TEST_MONGO_URI }, async () => {
   const { default: mongoose } = await import("mongoose");
   const { Internship } = await import("../src/modules/internships/model.js");

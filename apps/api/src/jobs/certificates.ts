@@ -8,6 +8,7 @@ import { Allocation } from "../modules/allocations/model.js";
 import { Certificate } from "../modules/certificates/model.js";
 import { Internship } from "../modules/internships/model.js";
 import { User } from "../modules/users/model.js";
+import { enqueueNotification } from "./notifications.js";
 
 interface CertificateJobData {
   certificateId: string;
@@ -83,6 +84,23 @@ async function processCertificate(job: Job<CertificateJobData>): Promise<void> {
   const certificate = await Certificate.findById(job.data.certificateId)
     .select("+verificationHash +publicId +url");
   if (!certificate) throw new Error("Certificate no longer exists");
+  const certificateDocument = certificate;
+
+  async function notifyReady() {
+    await enqueueNotification({
+      userId: String(certificateDocument.studentId),
+      type: "certificate",
+      title: "Your certificate is ready",
+      body: `Certificate ${certificateDocument.certificateNumber} is available to download.`,
+      entityRef: { kind: "certificate", id: String(certificateDocument._id) },
+      dedupeKey: `certificate-ready-${certificateDocument._id}`,
+    });
+  }
+
+  if (certificate.status === "ready" && certificate.publicId) {
+    await notifyReady();
+    return;
+  }
 
   try {
     const [student, internship, allocation] = await Promise.all([
@@ -116,6 +134,7 @@ async function processCertificate(job: Job<CertificateJobData>): Promise<void> {
     await certificate.save();
     throw error;
   }
+  await notifyReady();
 }
 
 export function startCertificateWorker(): Worker<CertificateJobData> {

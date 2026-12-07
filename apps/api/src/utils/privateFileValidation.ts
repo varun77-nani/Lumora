@@ -3,10 +3,23 @@ import { AppError } from "./AppError.js";
 
 export const MAX_PRIVATE_FILE_BYTES = 10 * 1024 * 1024;
 
+export function assertPdf(file: Express.Multer.File): void {
+  if (
+    extname(file.originalname).toLowerCase() !== ".pdf"
+    || file.mimetype !== "application/pdf"
+    || file.buffer.subarray(0, 5).toString() !== "%PDF-"
+  ) {
+    throw new AppError(422, "Upload a valid PDF file");
+  }
+}
+
 export function assertPdfOrDocx(file: Express.Multer.File): void {
+  const extension = extname(file.originalname).toLowerCase();
   const isPdf = file.mimetype === "application/pdf"
+    && extension === ".pdf"
     && file.buffer.subarray(0, 5).toString() === "%PDF-";
   const isDocx = file.mimetype === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    && extension === ".docx"
     && file.buffer[0] === 0x50
     && file.buffer[1] === 0x4b
     && file.buffer.includes(Buffer.from("word/document.xml"));

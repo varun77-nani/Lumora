@@ -11,6 +11,15 @@ export function MentorDashboard() {
     queryKey: ["mentor-profile"],
     queryFn: () => apiRequest<Record<string, unknown>>("/mentors/me"),
   });
+  const analytics = useQuery({
+    queryKey: ["mentor-analytics"],
+    queryFn: () => apiRequest<{
+      activeInterns: number;
+      tasks: number;
+      pendingReviews: number;
+      evaluations: number;
+    }>("/analytics/mentor"),
+  });
   return (
     <section className="page-section">
       <header className="page-heading">
@@ -21,6 +30,13 @@ export function MentorDashboard() {
         </div>
       </header>
       {profile.isError && <p className="error-message">Could not load your mentor profile.</p>}
+      {analytics.isError && <p className="error-message">Could not load your mentor workload.</p>}
+      <div className="metric-grid">
+        <article className="surface-card metric"><span className="muted">Active interns</span><strong>{analytics.data?.activeInterns ?? "—"}</strong></article>
+        <article className="surface-card metric"><span className="muted">Assigned tasks</span><strong>{analytics.data?.tasks ?? "—"}</strong></article>
+        <article className="surface-card metric"><span className="muted">Pending reviews</span><strong>{analytics.data?.pendingReviews ?? "—"}</strong></article>
+        <article className="surface-card metric"><span className="muted">Evaluations</span><strong>{analytics.data?.evaluations ?? "—"}</strong></article>
+      </div>
       {profile.data && (
         <article className="surface-card mentor-summary">
           <span className="metric-icon"><Icon name="profile" /></span>
@@ -38,6 +54,20 @@ export function AdminDashboard() {
   const [roleToRevoke, setRoleToRevoke] = useState<Record<string, PublicRole | "">>({});
   const [revokeReason, setRevokeReason] = useState<Record<string, string>>({});
   const [auditUserId, setAuditUserId] = useState<string | null>(null);
+  const analytics = useQuery({
+    queryKey: ["admin-analytics"],
+    queryFn: () => apiRequest<{
+      users: number;
+      students: number;
+      companies: number;
+      mentors: number;
+      internships: number;
+      applications: number;
+      activeAllocations: number;
+      pendingCompanies: number;
+      unassignedMentors: number;
+    }>("/analytics/admin"),
+  });
   const users = useQuery({
     queryKey: ["admin-users"],
     queryFn: () => apiRequest<AdminUser[]>("/admin/users?limit=100"),
@@ -131,15 +161,19 @@ export function AdminDashboard() {
           <p className="muted">Manage access, company verification, and role assignments.</p>
         </div>
       </header>
-      {(users.isLoading || roleRequests.isLoading || companies.isLoading || mentors.isLoading) && <p>Loading platform records…</p>}
-      {(users.isError || roleRequests.isError || companies.isError || mentors.isError) && (
+      {(analytics.isLoading || users.isLoading || roleRequests.isLoading || companies.isLoading || mentors.isLoading) && <p>Loading platform records…</p>}
+      {(analytics.isError || users.isError || roleRequests.isError || companies.isError || mentors.isError) && (
         <p className="error-message" role="alert">Could not load all administrative records.</p>
       )}
       {error && <p className="error-message" role="alert">{error}</p>}
       <div className="metric-grid">
-        <article className="surface-card metric"><span className="muted">Users</span><strong>{users.data?.length ?? "—"}</strong></article>
-        <article className="surface-card metric"><span className="muted">Companies pending review</span><strong>{companies.data?.filter((item) => item.verificationStatus === "pending").length ?? "—"}</strong></article>
-        <article className="surface-card metric"><span className="muted">Unassigned mentors</span><strong>{mentors.data?.filter((item) => !item.companyId).length ?? "—"}</strong></article>
+        <article className="surface-card metric"><span className="muted">Users</span><strong>{analytics.data?.users ?? "—"}</strong></article>
+        <article className="surface-card metric"><span className="muted">Students</span><strong>{analytics.data?.students ?? "—"}</strong></article>
+        <article className="surface-card metric"><span className="muted">Companies pending review</span><strong>{analytics.data?.pendingCompanies ?? "—"}</strong></article>
+        <article className="surface-card metric"><span className="muted">Unassigned mentors</span><strong>{analytics.data?.unassignedMentors ?? "—"}</strong></article>
+        <article className="surface-card metric"><span className="muted">Internships</span><strong>{analytics.data?.internships ?? "—"}</strong></article>
+        <article className="surface-card metric"><span className="muted">Applications</span><strong>{analytics.data?.applications ?? "—"}</strong></article>
+        <article className="surface-card metric"><span className="muted">Active interns</span><strong>{analytics.data?.activeAllocations ?? "—"}</strong></article>
       </div>
       <article className="surface-card admin-table-card">
         <h2>User access</h2>

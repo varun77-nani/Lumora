@@ -470,6 +470,8 @@ export function StudentProfilePage() {
   const profile = useQuery({
     queryKey: ["student-profile"],
     queryFn: () => apiRequest<StudentProfile>("/students/me"),
+    refetchInterval: (query) =>
+      query.state.data?.resumeAnalysisStatus === "pending" ? 3000 : false,
   });
 
   async function uploadResume(event: FormEvent<HTMLFormElement>) {
@@ -477,7 +479,7 @@ export function StudentProfilePage() {
     const formElement = event.currentTarget;
     const selectedFile = new FormData(formElement).get("resume");
     if (!(selectedFile instanceof File)) {
-      setUploadError("Choose a PDF or DOCX resume.");
+      setUploadError("Choose a PDF resume.");
       return;
     }
     const form = new FormData();
@@ -541,8 +543,8 @@ export function StudentProfilePage() {
       )}
       <form className="surface-card form" onSubmit={(event) => void uploadResume(event)}>
         <h2>Resume</h2>
-        <label>Upload PDF or DOCX (max 10 MB)
-          <input name="resume" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required />
+        <label>Upload PDF (max 10 MB)
+          <input name="resume" type="file" accept=".pdf,application/pdf" required />
         </label>
         {uploadError && <p className="error-message" role="alert">{uploadError}</p>}
         {uploadMessage && <p className="success-message" role="status">{uploadMessage}</p>}

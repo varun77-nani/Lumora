@@ -9,6 +9,7 @@ import { Evaluation } from "../evaluations/model.js";
 import { Internship } from "../internships/model.js";
 import { Submission } from "../submissions/model.js";
 import { Task } from "../tasks/model.js";
+import { MentorProfile } from "../mentors/model.js";
 import { User } from "../users/model.js";
 import { AppError } from "../../utils/AppError.js";
 
@@ -104,17 +105,42 @@ analyticsRouter.get(
   authenticate,
   authorizeRoles("admin"),
   asyncHandler(async (_req, res) => {
-    const [students, companies, mentors, internships, applications, activeAllocations] = await Promise.all([
+    const [
+      users,
+      students,
+      companies,
+      mentors,
+      internships,
+      applications,
+      activeAllocations,
+      pendingCompanies,
+      unassignedMentors,
+    ] = await Promise.all([
+      User.countDocuments(),
       countUsersWithRole("student"),
       countUsersWithRole("company"),
       countUsersWithRole("mentor"),
       Internship.countDocuments(),
       Application.countDocuments(),
       Allocation.countDocuments({ status: "active" }),
+      CompanyProfile.countDocuments({ verificationStatus: "pending" }),
+      MentorProfile.countDocuments({
+        $or: [{ companyId: { $exists: false } }, { companyId: null }],
+      }),
     ]);
     res.json({
       success: true,
-      data: { students, companies, mentors, internships, applications, activeAllocations },
+      data: {
+        users,
+        students,
+        companies,
+        mentors,
+        internships,
+        applications,
+        activeAllocations,
+        pendingCompanies,
+        unassignedMentors,
+      },
     });
   }),
 );

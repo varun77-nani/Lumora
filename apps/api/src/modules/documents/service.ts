@@ -8,7 +8,7 @@ import { StudentProfile } from "../students/model.js";
 import { privateDownloadUrl, uploadPrivateAsset, deletePrivateAsset } from "../../integrations/storage.js";
 import { Document } from "./model.js";
 import { AppError } from "../../utils/AppError.js";
-import { assertPdfOrDocx, MAX_PRIVATE_FILE_BYTES, sanitizeFileName } from "../../utils/privateFileValidation.js";
+import { assertPdf, assertPdfOrDocx, MAX_PRIVATE_FILE_BYTES, sanitizeFileName } from "../../utils/privateFileValidation.js";
 
 async function assertRelatedEntityAccess(
   userId: string,
@@ -58,7 +58,8 @@ export async function upload(
   if (type === "certificate") {
     throw new AppError(422, "Certificates are issued by Lumora and cannot be uploaded");
   }
-  assertPdfOrDocx(file);
+  if (type === "resume") assertPdf(file);
+  else assertPdfOrDocx(file);
   await assertRelatedEntityAccess(ownerId, ownerRole, relatedEntity);
   const fileExtension = file.mimetype === "application/pdf" ? ".pdf" : ".docx";
 
@@ -134,6 +135,9 @@ export async function getDownloadUrl(documentId: string, userId: string, role: R
   const document = await Document.findById(documentId)
     .select("+url ownerId ownerRole type publicId originalName relatedEntity");
   if (!document) throw new AppError(404, "Document not found");
+  if (document.type === "resume" && document.mimeType !== "application/pdf") {
+    throw new AppError(422, "Only PDF resumes can be downloaded");
+  }
 
   let allowed = String(document.ownerId) === userId || role === "admin";
   if (!allowed && role === "company" && document.type === "resume") {

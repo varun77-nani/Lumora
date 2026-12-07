@@ -5,6 +5,7 @@ import { Allocation } from "../allocations/model.js";
 import { Evaluation } from "./model.js";
 import { AppError } from "../../utils/AppError.js";
 import { enqueueNotification } from "../../jobs/notifications.js";
+import { generateIfEligible } from "../certificates/service.js";
 
 type EvaluationInput = z.infer<typeof evaluationSchema>;
 
@@ -12,9 +13,9 @@ export async function create(mentorId: string, input: EvaluationInput) {
   const allocation = await Allocation.findOne({
     _id: input.allocationId,
     mentorId,
-    status: "active",
+    status: { $in: ["active", "completed"] },
   });
-  if (!allocation) throw new AppError(404, "Active allocation assigned to this mentor not found");
+  if (!allocation) throw new AppError(404, "Allocation assigned to this mentor not found");
 
   const scores = input.scores;
   const overallScore = Number(((
@@ -37,6 +38,9 @@ export async function create(mentorId: string, input: EvaluationInput) {
     finalRemarks: input.remarks,
   };
   await allocation.save();
+  if (input.period === "final" && allocation.status === "completed") {
+    await generateIfEligible(String(allocation._id));
+  }
   await enqueueNotification({
     userId: String(allocation.studentId),
     type: "feedback",

@@ -35,6 +35,7 @@ interface AttendanceRecord {
   checkIn?: string;
   checkOut?: string;
   hoursWorked: number;
+  status: "present" | "absent" | "leave" | "half-day";
 }
 
 interface MentorSubmission {
@@ -371,7 +372,8 @@ export function StudentAttendancePage() {
         {attendance.isLoading && <p>Loading attendance…</p>}
         {attendance.data?.map((record) => (
           <p key={record._id}>
-            {new Date(record.date).toLocaleDateString()} · {record.checkIn ? new Date(record.checkIn).toLocaleTimeString() : "No check-in"} ·
+            <strong>{new Date(record.date).toLocaleDateString()}</strong> · <span className="status-badge">{record.status}</span> ·
+            Check-in: {record.checkIn ? new Date(record.checkIn).toLocaleTimeString() : "No check-in"} ·
             {record.checkOut ? new Date(record.checkOut).toLocaleTimeString() : "Not checked out"} · {record.hoursWorked} hours
           </p>
         ))}

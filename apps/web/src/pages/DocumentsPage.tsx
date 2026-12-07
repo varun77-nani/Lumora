@@ -32,6 +32,9 @@ function formatBytes(bytes: number): string {
 export function DocumentsPage() {
   const role = useAppSelector((state) => state.auth.user?.role);
   const queryClient = useQueryClient();
+  const [selectedType, setSelectedType] = useState<DocumentType>(
+    role === "student" ? "resume" : "report",
+  );
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const documents = useQuery({
@@ -103,18 +106,24 @@ export function DocumentsPage() {
         <h2>Upload a file</h2>
         <label>
           File type
-          <select name="type" defaultValue={role === "student" ? "resume" : "report"}>
+          <select
+            name="type"
+            value={selectedType}
+            onChange={(event) => setSelectedType(event.target.value as DocumentType)}
+          >
             {uploadableTypes(role ?? "student").map((type) => (
               <option value={type} key={type}>{documentLabels[type]}</option>
             ))}
           </select>
         </label>
         <label>
-          Choose a PDF or DOCX file
+          Choose a {selectedType === "resume" ? "PDF" : "PDF or DOCX"} file
           <input
             name="file"
             type="file"
-            accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            accept={selectedType === "resume"
+              ? ".pdf,application/pdf"
+              : ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
             required
           />
         </label>

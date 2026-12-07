@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type { Role } from "@lumora/shared-types";
-import { Allocation } from "../allocations/model.js";
+import { Allocation, type AllocationDocument } from "../allocations/model.js";
 import { CompanyProfile } from "../companies/model.js";
+import { Evaluation } from "../evaluations/model.js";
 import { Internship } from "../internships/model.js";
 import { Certificate, CertificateSequence, type CertificateDocument } from "./model.js";
 import { AppError } from "../../utils/AppError.js";
@@ -31,22 +32,8 @@ async function nextCertificateSequence(year: number) {
   }
 }
 
-export async function generate(allocationId: string, requesterId: string, role: Role) {
-  const allocation = await Allocation.findById(allocationId);
-  if (!allocation) throw new AppError(404, "Allocation not found");
-  if (role === "company") {
-    const company = await CompanyProfile.findOne({ userId: requesterId }).select("_id");
-    if (!company || String(company._id) !== String(allocation.companyId)) {
-      throw new AppError(404, "Allocation not found");
-    }
-  }
-  if (role !== "admin" && role !== "company") {
-    throw new AppError(403, "You cannot issue certificates");
-  }
-  if (allocation.status !== "completed") {
-    throw new AppError(409, "Complete the internship allocation before issuing a certificate");
-  }
-
+async function createForCompletedAllocation(allocation: AllocationDocument) {
+  const allocationId = allocation._id;
   const existing = await Certificate.findOne({ allocationId }).select("+verificationHash +publicId +url");
   if (existing) {
     if (existing.status === "failed") {
@@ -91,6 +78,34 @@ export async function generate(allocationId: string, requesterId: string, role: 
     throw error;
   }
   return certificate;
+}
+
+export async function generate(allocationId: string, requesterId: string, role: Role) {
+  const allocation = await Allocation.findById(allocationId);
+  if (!allocation) throw new AppError(404, "Allocation not found");
+  if (role === "company") {
+    const company = await CompanyProfile.findOne({ userId: requesterId }).select("_id");
+    if (!company || String(company._id) !== String(allocation.companyId)) {
+      throw new AppError(404, "Allocation not found");
+    }
+  }
+  if (role !== "admin" && role !== "company") {
+    throw new AppError(403, "You cannot issue certificates");
+  }
+  if (allocation.status !== "completed") {
+    throw new AppError(409, "Complete the internship allocation before issuing a certificate");
+  }
+  if (!await Evaluation.exists({ allocationId: allocation._id, period: "final" })) {
+    throw new AppError(409, "A final evaluation is required before issuing a certificate");
+  }
+  return createForCompletedAllocation(allocation);
+}
+
+export async function generateIfEligible(allocationId: string) {
+  const allocation = await Allocation.findById(allocationId);
+  if (!allocation || allocation.status !== "completed") return null;
+  if (!await Evaluation.exists({ allocationId: allocation._id, period: "final" })) return null;
+  return createForCompletedAllocation(allocation);
 }
 
 export async function listForStudent(studentId: string) {

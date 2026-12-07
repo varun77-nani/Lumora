@@ -4,6 +4,7 @@ import { allocationSchema } from "@lumora/shared-validation";
 import { authenticate, authorizeRoles } from "../../middleware/authenticate.js";
 import { validateBody } from "../../middleware/validate.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
+import * as certificateService from "../certificates/service.js";
 import * as service from "./service.js";
 
 export const allocationRouter = Router();
@@ -60,6 +61,9 @@ allocationRouter.patch(
       req.params.id,
       req.body.status,
     );
+    if (allocation.status === "completed") {
+      await certificateService.generateIfEligible(String(allocation._id));
+    }
     res.json({ success: true, data: allocation });
   }),
 );
