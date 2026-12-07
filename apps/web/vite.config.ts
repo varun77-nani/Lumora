@@ -5,6 +5,9 @@ export default defineConfig({
   envDir: "../../",
   plugins: [react()],
   server: {
+    headers: {
+      "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
+    },
     proxy: {
       "/api": "http://localhost:5000",
       "/health": "http://localhost:5000",
