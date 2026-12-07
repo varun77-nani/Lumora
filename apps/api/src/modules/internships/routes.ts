@@ -124,3 +124,12 @@ internshipRouter.patch(
     res.json({ success: true, data: await service.publish(req.user!.id, req.params.id) });
   }),
 );
+
+internshipRouter.patch(
+  "/:id/close",
+  authenticate,
+  authorizeRoles("company"),
+  asyncHandler(async (req, res) => {
+    res.json({ success: true, data: await service.close(req.user!.id, req.params.id) });
+  }),
+);

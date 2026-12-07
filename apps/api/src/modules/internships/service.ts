@@ -86,6 +86,13 @@ export async function publish(userId: string, id: string) {
   return internship;
 }
 
+export async function close(userId: string, id: string) {
+  const internship = await ownedInternship(id, userId);
+  internship.status = "closed";
+  await internship.save();
+  return internship;
+}
+
 export async function listPublic(input: InternshipSearch) {
   const filter = publicSearchFilter(input);
 

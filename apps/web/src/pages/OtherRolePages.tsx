@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { publicRoles, type AdminRoleRequest, type PublicRole, type Role, type RoleAuditInfo, type RoleRequestInfo } from "@lumora/shared-types";
 import { apiRequest } from "../lib/api";
 import { useAppSelector } from "../app/hooks";
@@ -7,6 +7,9 @@ import { Icon } from "../components/Icon";
 
 export function MentorDashboard() {
   const { user } = useAppSelector((state) => state.auth);
+  const queryClient = useQueryClient();
+  const [profileError, setProfileError] = useState("");
+  const [profileMessage, setProfileMessage] = useState("");
   const profile = useQuery({
     queryKey: ["mentor-profile"],
     queryFn: () => apiRequest<Record<string, unknown>>("/mentors/me"),
@@ -20,6 +23,28 @@ export function MentorDashboard() {
       evaluations: number;
     }>("/analytics/mentor"),
   });
+  const saveProfile = useMutation({
+    mutationFn: (body: { designation: string; expertise: string[] }) =>
+      apiRequest<Record<string, unknown>>("/mentors/me", {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: async () => {
+      setProfileError("");
+      setProfileMessage("Mentor profile saved.");
+      await queryClient.invalidateQueries({ queryKey: ["mentor-profile"] });
+    },
+    onError: (reason) => setProfileError(reason instanceof Error ? reason.message : "Could not save mentor profile."),
+  });
+
+  function submitProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    saveProfile.mutate({
+      designation: String(form.get("designation") ?? ""),
+      expertise: String(form.get("expertise") ?? "").split(",").map((item) => item.trim()).filter(Boolean),
+    });
+  }
   return (
     <section className="page-section">
       <header className="page-heading">
@@ -38,10 +63,26 @@ export function MentorDashboard() {
         <article className="surface-card metric"><span className="muted">Evaluations</span><strong>{analytics.data?.evaluations ?? "—"}</strong></article>
       </div>
       {profile.data && (
-        <article className="surface-card mentor-summary">
-          <span className="metric-icon"><Icon name="profile" /></span>
-          <div><h2>{String(profile.data.designation || "Mentor")}</h2><p className="muted">Mentor profile active</p></div>
-        </article>
+        <div className="dashboard-grid">
+          <article className="surface-card mentor-summary">
+            <span className="metric-icon"><Icon name="profile" /></span>
+            <div><h2>{String(profile.data.designation || "Mentor")}</h2><p className="muted">Mentor profile active</p></div>
+          </article>
+          <form className="surface-card form" onSubmit={submitProfile}>
+            <h2>Mentor profile</h2>
+            <label>Designation
+              <input name="designation" defaultValue={String(profile.data.designation ?? "")} maxLength={120} />
+            </label>
+            <label>Expertise (comma separated)
+              <input name="expertise" defaultValue={Array.isArray(profile.data.expertise) ? profile.data.expertise.join(", ") : ""} />
+            </label>
+            {profileError && <p className="error-message" role="alert">{profileError}</p>}
+            {profileMessage && <p className="success-message" role="status">{profileMessage}</p>}
+            <button className="button button-primary" disabled={saveProfile.isPending}>
+              {saveProfile.isPending ? "Saving…" : "Save profile"}
+            </button>
+          </form>
+        </div>
       )}
     </section>
   );

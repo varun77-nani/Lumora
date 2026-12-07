@@ -36,6 +36,8 @@ export function ChatPage() {
   const [error, setError] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [typingName, setTypingName] = useState("");
+  const [presentUsers, setPresentUsers] = useState<Record<string, string>>({});
   const fileInput = useRef<HTMLInputElement>(null);
 
   const conversations = useQuery({
@@ -71,15 +73,32 @@ export function ChatPage() {
       void queryClient.invalidateQueries({ queryKey: ["conversations"] });
     };
     const onError = (event: { message?: string }) => setError(event.message ?? "Message could not be sent.");
+    const onTyping = (event: { conversationId: string; userId: string; name: string; isTyping: boolean }) => {
+      if (event.conversationId !== selectedId || event.userId === user?.id) return;
+      setTypingName(event.isTyping ? event.name : "");
+    };
+    const onPresence = (event: { conversationId: string; userId: string; name: string; status: "online" | "offline" }) => {
+      if (event.conversationId !== selectedId || event.userId === user?.id) return;
+      setPresentUsers((current) => {
+        const next = { ...current };
+        if (event.status === "online") next[event.userId] = event.name;
+        else delete next[event.userId];
+        return next;
+      });
+    };
     socket.on("message:new", onMessage);
     socket.on("conversation:new", refreshConversations);
     socket.on("connect", refreshConversations);
     socket.on("chat:error", onError);
+    socket.on("chat:typing", onTyping);
+    socket.on("chat:presence", onPresence);
     return () => {
       socket.off("message:new", onMessage);
       socket.off("conversation:new", refreshConversations);
       socket.off("connect", refreshConversations);
       socket.off("chat:error", onError);
+      socket.off("chat:typing", onTyping);
+      socket.off("chat:presence", onPresence);
     };
   }, [selectedId, queryClient, user]);
 
@@ -112,6 +131,10 @@ export function ChatPage() {
     event.preventDefault();
     if (!selectedId || (!message.trim() && !selectedFile) || uploading) return;
     setError("");
+    const socket = getSocket();
+    if (socket?.connected) {
+      socket.emit("chat:typing", { conversationId: selectedId, isTyping: false });
+    }
     if (selectedFile) {
       setUploading(true);
       try {
@@ -136,7 +159,6 @@ export function ChatPage() {
     }
 
     const content = message.trim();
-    const socket = getSocket();
     if (socket?.connected) {
       socket.emit("chat:send", { conversationId: selectedId, content });
       setMessage("");
@@ -283,9 +305,29 @@ export function ChatPage() {
                 ))}
                 {messages.data?.length === 0 && <p className="muted">No messages yet. Send the first one.</p>}
               </div>
+              {(typingName || Object.keys(presentUsers).length > 0) && (
+                <p className="chat-file-note">
+                  {typingName ? `${typingName} is typing…` : `${Object.values(presentUsers).slice(0, 3).join(", ")} online`}
+                </p>
+              )}
               <form className="search-form chat-composer" onSubmit={sendMessage}>
                 <label className="visually-hidden" htmlFor="chat-message">Message</label>
-                <input id="chat-message" value={message} onChange={(event) => setMessage(event.target.value)} maxLength={5000} placeholder="Write a message" />
+                <input
+                  id="chat-message"
+                  value={message}
+                  onChange={(event) => {
+                    setMessage(event.target.value);
+                    const socket = getSocket();
+                    if (socket?.connected) {
+                      socket.emit("chat:typing", {
+                        conversationId: selectedId,
+                        isTyping: Boolean(event.target.value.trim()),
+                      });
+                    }
+                  }}
+                  maxLength={5000}
+                  placeholder="Write a message"
+                />
                 <label className="button button-secondary chat-file-button" htmlFor="chat-file">Attach PDF/DOCX</label>
                 <input
                   ref={fileInput}

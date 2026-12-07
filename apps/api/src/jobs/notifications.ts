@@ -13,12 +13,17 @@ interface NotificationPayload {
   dedupeKey?: string;
 }
 
-const notificationQueue = new Queue<NotificationPayload>("lumora-notifications", {
-  connection: redis,
-});
+let notificationQueue: Queue<NotificationPayload> | undefined;
+
+function getNotificationQueue(): Queue<NotificationPayload> {
+  notificationQueue ??= new Queue<NotificationPayload>("lumora-notifications", {
+    connection: redis,
+  });
+  return notificationQueue;
+}
 
 export async function enqueueNotification(payload: NotificationPayload): Promise<void> {
-  await notificationQueue.add("create", payload, {
+  await getNotificationQueue().add("create", payload, {
     ...(payload.dedupeKey ? { jobId: payload.dedupeKey } : {}),
     attempts: 4,
     backoff: { type: "exponential", delay: 1000 },
@@ -63,5 +68,5 @@ export function startNotificationWorker(): Worker<NotificationPayload> {
 }
 
 export async function closeNotificationQueue(): Promise<void> {
-  await notificationQueue.close();
+  if (notificationQueue) await notificationQueue.close();
 }

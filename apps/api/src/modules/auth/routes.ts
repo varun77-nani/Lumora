@@ -8,6 +8,8 @@ import {
   roleRequestSchema,
   switchRoleSchema,
   twoFactorChallengeSchema,
+  twoFactorDisableSchema,
+  twoFactorEnrollmentSchema,
   twoFactorLoginSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
@@ -167,32 +169,6 @@ authRouter.post(
 );
 
 authRouter.post(
-  "/login/2fa/setup",
-  twoFactorRateLimit,
-  validateBody(twoFactorChallengeSchema),
-  asyncHandler(async (req, res) => {
-    const enrollment = await service.beginTwoFactorEnrollment(req.user!.id, req.body);
-    res.json({ success: true, data: enrollment });
-  }),
-);
-
-authRouter.post(
-  "/login/2fa/setup/complete",
-  twoFactorRateLimit,
-  validateBody(twoFactorLoginSchema),
-  asyncHandler(async (req, res) => {
-    const result = await service.completeTwoFactorEnrollment(
-  req.user!.id,
-  req.user!.role,
-  req.body.code
-)
-    const { refreshToken, ...data } = result;
-    setRefreshCookie(res, refreshToken);
-    res.json({ success: true, data });
-  }),
-);
-
-authRouter.post(
   "/login/2fa",
   twoFactorRateLimit,
   authRateLimit,
@@ -209,6 +185,43 @@ authRouter.get(
   authenticate,
   asyncHandler(async (req, res) => {
     res.json({ success: true, data: await service.getTwoFactorStatus(req.user!.id) });
+  }),
+);
+
+authRouter.post(
+  "/2fa/setup",
+  authenticate,
+  twoFactorRateLimit,
+  validateBody(twoFactorEnrollmentSchema),
+  asyncHandler(async (req, res) => {
+    const enrollment = await service.beginTwoFactorEnrollment(req.user!.id, req.body);
+    res.json({ success: true, data: enrollment });
+  }),
+);
+
+authRouter.post(
+  "/2fa/setup/complete",
+  authenticate,
+  twoFactorRateLimit,
+  validateBody(twoFactorLoginSchema.pick({ code: true })),
+  asyncHandler(async (req, res) => {
+    const result = await service.completeTwoFactorEnrollment(req.user!.id, req.user!.role, req.body.code);
+    const { refreshToken, ...data } = result;
+    setRefreshCookie(res, refreshToken);
+    res.json({ success: true, data });
+  }),
+);
+
+authRouter.post(
+  "/2fa/disable",
+  authenticate,
+  twoFactorRateLimit,
+  validateBody(twoFactorDisableSchema),
+  asyncHandler(async (req, res) => {
+    const result = await service.disableTwoFactor(req.user!.id, req.user!.role, req.body);
+    const { refreshToken, ...data } = result;
+    setRefreshCookie(res, refreshToken);
+    res.json({ success: true, data });
   }),
 );
 

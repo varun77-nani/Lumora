@@ -29,6 +29,25 @@ attendanceRouter.post(
   }),
 );
 
+attendanceRouter.post(
+  "/mentor/:allocationId/mark",
+  authenticate,
+  authorizeRoles("mentor"),
+  validateBody(z.object({
+    status: z.enum(["present", "absent", "leave", "half-day"]),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  })),
+  asyncHandler(async (req, res) => {
+    const record = await service.markByMentor(
+      req.user!.id,
+      req.params.allocationId,
+      req.body.status,
+      req.body.date,
+    );
+    res.json({ success: true, data: record });
+  }),
+);
+
 attendanceRouter.get(
   "/allocation/:id",
   authenticate,

@@ -174,6 +174,7 @@ export function StudentTasksPage() {
 export function MentorTasksPage() {
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
   const allocations = useQuery({
     queryKey: ["mentor-allocations"],
     queryFn: () => apiRequest<Allocation[]>("/allocations/mentor/me"),
@@ -206,6 +207,27 @@ export function MentorTasksPage() {
     });
   }
 
+  function updateTask(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingTask) return;
+    const form = new FormData(event.currentTarget);
+    setError("");
+    void apiRequest<Task>(`/tasks/${editingTask._id}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        title: String(form.get("title")),
+        description: String(form.get("description")),
+        priority: String(form.get("priority")),
+        deadline: String(form.get("deadline")),
+      }),
+    }).then(async () => {
+      setEditingTask(null);
+      await queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    }).catch((reason: unknown) => {
+      setError(reason instanceof Error ? reason.message : "Could not update task.");
+    });
+  }
+
   return (
     <section className="page-section">
       <p className="eyebrow">MENTOR WORKSPACE</p>
@@ -234,6 +256,24 @@ export function MentorTasksPage() {
           {error && <p className="error-message" role="alert">{error}</p>}
           <button className="button button-primary">Assign task</button>
         </form>
+        {editingTask && (
+          <form className="surface-card form" onSubmit={updateTask}>
+            <h2>Edit task</h2>
+            <label>Task title<input name="title" defaultValue={editingTask.title} minLength={3} maxLength={200} required /></label>
+            <label>Description<textarea name="description" defaultValue={editingTask.description} minLength={10} maxLength={5000} rows={4} required /></label>
+            <label>Priority
+              <select name="priority" defaultValue={editingTask.priority}>
+                <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option>
+              </select>
+            </label>
+            <label>Deadline<input name="deadline" type="datetime-local" defaultValue={editingTask.deadline.slice(0, 16)} required /></label>
+            {error && <p className="error-message" role="alert">{error}</p>}
+            <div className="button-row">
+              <button className="button button-primary">Save changes</button>
+              <button type="button" className="button button-secondary" onClick={() => setEditingTask(null)}>Cancel</button>
+            </div>
+          </form>
+        )}
         <div className="card-list">
           {tasks.data?.map((task) => (
             <article className="surface-card" key={task._id}>
@@ -241,6 +281,7 @@ export function MentorTasksPage() {
               <h2>{task.title}</h2>
               <p>{task.description}</p>
               <p className="muted">Due {new Date(task.deadline).toLocaleString()}</p>
+              <button className="button button-secondary" type="button" onClick={() => { setEditingTask(task); setError(""); }}>Edit task</button>
             </article>
           ))}
           {tasks.isError && <p className="error-message">Could not load tasks.</p>}
@@ -322,6 +363,8 @@ export function StudentAttendancePage() {
   const { user } = useAppSelector((state) => state.auth);
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState("");
+  const [mentorStatus, setMentorStatus] = useState<"present" | "absent" | "leave" | "half-day">("present");
+  const [mentorDate, setMentorDate] = useState(new Date().toISOString().slice(0, 10));
   const [error, setError] = useState("");
   const allocations = useQuery({
     queryKey: ["role-allocations", user?.role],
@@ -350,6 +393,20 @@ export function StudentAttendancePage() {
     }
   }
 
+  async function markMentorAttendance() {
+    if (!selectedId) return;
+    setError("");
+    try {
+      await apiRequest(`/attendance/mentor/${selectedId}/mark`, {
+        method: "POST",
+        body: JSON.stringify({ status: mentorStatus, date: mentorDate }),
+      });
+      await queryClient.invalidateQueries({ queryKey: ["attendance", selectedId] });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Attendance could not be marked.");
+    }
+  }
+
   return (
     <section className="page-section">
       <p className="eyebrow">DAILY PROGRESS</p>
@@ -368,6 +425,20 @@ export function StudentAttendancePage() {
           <button className="button button-primary" onClick={() => void punch("check-in")}>Check in</button>
           <button className="button button-secondary" onClick={() => void punch("check-out")}>Check out</button>
         </div>}
+        {user?.role === "mentor" && (
+          <form className="form" onSubmit={(event) => { event.preventDefault(); void markMentorAttendance(); }}>
+            <label>Date<input type="date" value={mentorDate} onChange={(event) => setMentorDate(event.target.value)} required /></label>
+            <label>Status
+              <select value={mentorStatus} onChange={(event) => setMentorStatus(event.target.value as typeof mentorStatus)}>
+                <option value="present">Present</option>
+                <option value="absent">Absent</option>
+                <option value="leave">Leave</option>
+                <option value="half-day">Half-day</option>
+              </select>
+            </label>
+            <button className="button button-primary">Mark attendance</button>
+          </form>
+        )}
         {error && <p className="error-message" role="alert">{error}</p>}
         {attendance.isLoading && <p>Loading attendance…</p>}
         {attendance.data?.map((record) => (

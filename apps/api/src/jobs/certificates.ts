@@ -14,12 +14,17 @@ interface CertificateJobData {
   certificateId: string;
 }
 
-const queue = new Queue<CertificateJobData>("lumora-certificate-generation", {
-  connection: redis,
-});
+let queue: Queue<CertificateJobData> | undefined;
+
+function getCertificateQueue(): Queue<CertificateJobData> {
+  queue ??= new Queue<CertificateJobData>("lumora-certificate-generation", {
+    connection: redis,
+  });
+  return queue;
+}
 
 export async function enqueueCertificatePdf(certificateId: string): Promise<void> {
-  await queue.add("generate-pdf", { certificateId }, {
+  await getCertificateQueue().add("generate-pdf", { certificateId }, {
     attempts: 3,
     backoff: { type: "exponential", delay: 2_000 },
     removeOnComplete: 1000,
@@ -150,5 +155,5 @@ export function startCertificateWorker(): Worker<CertificateJobData> {
 }
 
 export async function closeCertificateQueue(): Promise<void> {
-  await queue.close();
+  if (queue) await queue.close();
 }

@@ -5,16 +5,6 @@ process.env.LUMORA_MONGO_URI = "mongodb://localhost/test";
 process.env.LUMORA_JWT_ACCESS_SECRET = "a".repeat(32);
 process.env.LUMORA_JWT_REFRESH_SECRET = "b".repeat(32);
 
-const { closeCertificateQueue } = await import("../src/jobs/certificates.js");
-const { closeNotificationQueue } = await import("../src/jobs/notifications.js");
-const { redis } = await import("../src/config/redis.js");
-
-test.after(async () => {
-  await closeCertificateQueue();
-  await closeNotificationQueue();
-  if (redis.status !== "wait") redis.disconnect();
-});
-
 test("certificate generation requires a completed allocation and a final evaluation", async (t) => {
   process.env.LUMORA_MONGO_URI = "mongodb://localhost/test";
   process.env.LUMORA_JWT_ACCESS_SECRET = "a".repeat(32);

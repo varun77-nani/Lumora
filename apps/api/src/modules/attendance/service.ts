@@ -46,6 +46,28 @@ export async function checkOut(studentId: string, allocationId: string) {
   return attendance;
 }
 
+export async function markByMentor(
+  mentorId: string,
+  allocationId: string,
+  status: "present" | "absent" | "leave" | "half-day",
+  dateValue?: string,
+) {
+  const allocation = await Allocation.findOne({
+    _id: allocationId,
+    mentorId,
+    status: "active",
+  }).select("_id studentId");
+  if (!allocation) throw new AppError(404, "Active allocation assigned to this mentor not found");
+
+  const date = dateValue ? utcDayStart(new Date(`${dateValue}T00:00:00Z`)) : utcDayStart();
+  if (Number.isNaN(date.getTime())) throw new AppError(422, "Invalid attendance date");
+  return Attendance.findOneAndUpdate(
+    { allocationId: allocation._id, date },
+    { $set: { status }, $setOnInsert: { studentId: allocation.studentId } },
+    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+  );
+}
+
 export async function listForAllocation(
   allocationId: string,
   user: { id: string; role: string },

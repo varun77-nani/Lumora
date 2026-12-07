@@ -280,6 +280,18 @@ export function CompanyInternshipsPage() {
     }
   }
 
+  async function closeListing(id: string) {
+    setError("");
+    setMessage("");
+    try {
+      await apiRequest(`/internships/${id}/close`, { method: "PATCH" });
+      setMessage("Internship closed.");
+      await queryClient.invalidateQueries({ queryKey: ["company-internships"] });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not close listing.");
+    }
+  }
+
   return (
     <section className="page-section">
       <header className="page-heading">
@@ -324,6 +336,9 @@ export function CompanyInternshipsPage() {
               <button className="button button-secondary" type="button" disabled={saveInternship.isPending} onClick={() => void remove(internship)}>Delete</button>
               {internship.status === "draft" && (
                 <button className="button button-secondary" onClick={() => void publish(internship._id)}>Publish</button>
+              )}
+              {internship.status === "published" && (
+                <button className="button button-secondary" onClick={() => void closeListing(internship._id)}>Close</button>
               )}
             </article>
           ))}

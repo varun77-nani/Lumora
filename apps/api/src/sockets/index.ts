@@ -78,10 +78,30 @@ export function initSocket(server: import("node:http").Server): void {
       const user = socket.data.user as { id: string; role: string; name: string };
       socket.join(`user:${user.id}`);
       void Conversation.find({ participants: user.id }).select("_id").lean().then((conversations) => {
-        for (const conversation of conversations) socket.join(`conversation:${conversation._id}`);
+        for (const conversation of conversations) {
+          const room = `conversation:${conversation._id}`;
+          socket.join(room);
+          namespace.to(room).emit("chat:presence", {
+            conversationId: String(conversation._id),
+            userId: user.id,
+            name: user.name,
+            status: "online",
+          });
+        }
       }).catch((error: unknown) => {
         console.error("Could not join conversation rooms", error);
         socket.disconnect(true);
+      });
+
+      socket.on("disconnect", () => {
+        for (const room of [...socket.rooms].filter((item) => item.startsWith("conversation:"))) {
+          namespace.to(room).emit("chat:presence", {
+            conversationId: room.slice("conversation:".length),
+            userId: user.id,
+            name: user.name,
+            status: "offline",
+          });
+        }
       });
 
       socket.on("chat:join", async (payload: unknown) => {
@@ -119,6 +139,25 @@ export function initSocket(server: import("node:http").Server): void {
         } catch (error) {
           console.error("Could not send chat message", error);
           socket.emit("chat:error", { message: "Message could not be sent" });
+        }
+      });
+
+      socket.on("chat:typing", async (payload: unknown) => {
+        const parsed = z.object({
+          conversationId: z.string().length(24),
+          isTyping: z.boolean(),
+        }).safeParse(payload);
+        if (!parsed.success) return;
+        try {
+          await listMessages(parsed.data.conversationId, user.id);
+          socket.to(`conversation:${parsed.data.conversationId}`).emit("chat:typing", {
+            conversationId: parsed.data.conversationId,
+            userId: user.id,
+            name: user.name,
+            isTyping: parsed.data.isTyping,
+          });
+        } catch {
+          socket.emit("chat:error", { message: "You cannot access this conversation" });
         }
       });
     });
