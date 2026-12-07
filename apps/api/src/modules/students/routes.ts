@@ -40,3 +40,28 @@ studentRouter.put(
   }),
 );
 
+studentRouter.post(
+  "/me/resume-analysis/retry",
+  authenticate,
+  authorizeRoles("student"),
+  asyncHandler(async (req, res) => {
+    const profile = await StudentProfile.findOneAndUpdate(
+      { userId: req.user!.id, resumeAnalysisStatus: "failed", resumeDocumentId: { $exists: true, $ne: null } },
+      { $set: { resumeAnalysisStatus: "pending" } },
+      { new: true },
+    ).select("resumeDocumentId");
+    if (!profile?.resumeDocumentId) throw new AppError(409, "Only a failed resume analysis can be retried");
+    try {
+      const { enqueueResumeAnalysis } = await import("../../jobs/aiReindex.js");
+      await enqueueResumeAnalysis({ studentId: req.user!.id, documentId: String(profile.resumeDocumentId) }, true);
+    } catch {
+      await StudentProfile.updateOne(
+        { userId: req.user!.id, resumeDocumentId: profile.resumeDocumentId, resumeAnalysisStatus: "pending" },
+        { $set: { resumeAnalysisStatus: "failed" } },
+      );
+      throw new AppError(503, "Could not queue resume analysis. Please try again.");
+    }
+    res.json({ success: true, data: { status: "pending" } });
+  }),
+);
+

@@ -38,6 +38,21 @@ test("search rejects invalid pagination, durations, stipends and sorts", () => {
   }
 });
 
+test("internship education requirements are optional and validated", async () => {
+  const { createInternshipSchema } = await import("@lumora/shared-validation");
+  const listing = {
+    title: "Developer", domain: "Software", description: "Software internship description",
+    deadline: "2099-01-01",
+  };
+  assert.equal(createInternshipSchema.safeParse(listing).success, true);
+  assert.equal(createInternshipSchema.safeParse({
+    ...listing, eligibility: { degrees: ["B.Tech"], branches: ["Computing"], minCGPA: 8 },
+  }).success, true);
+  assert.equal(createInternshipSchema.safeParse({
+    ...listing, eligibility: { minCGPA: 11 },
+  }).success, false);
+});
+
 test("listing applies the same filters to results and count before paging and sorting", async () => {
   process.env.LUMORA_MONGO_URI = "mongodb://localhost/test";
   process.env.LUMORA_JWT_ACCESS_SECRET = "a".repeat(32);
@@ -130,17 +145,28 @@ test("recommendations and skill gaps include parsed resume skills without duplic
   process.env.LUMORA_JWT_REFRESH_SECRET = "b".repeat(32);
   const { Internship } = await import("../src/modules/internships/model.js");
   const { StudentProfile } = await import("../src/modules/students/model.js");
+  const { CompanyProfile } = await import("../src/modules/companies/model.js");
+  const { Application } = await import("../src/modules/applications/model.js");
   const { aiClient } = await import("../src/integrations/aiClient.js");
   const { recommendedForStudent, skillGapForStudent } = await import("../src/modules/internships/service.js");
 
   const profile = {
+    degree: "B.Tech",
     skills: [{ name: "TypeScript", level: "advanced" }],
-    resumeParsed: { skills: ["TypeScript", "React"] },
+    resumeParsed: { skills: ["TypeScript", "React", "Incorrect"], education: [{ degree: "B.Tech" }] },
+    ignoredResumeSkills: ["Incorrect"],
   };
   const internship = {
     _id: "internship-id",
+    companyId: "company-id",
     requiredSkills: ["React"],
   };
+  t.mock.method(Application, "find", (() => ({
+    select: () => ({ lean: async () => [{ internshipId: "already-applied" }] }),
+  })) as never);
+  t.mock.method(CompanyProfile, "find", (() => ({
+    select: () => ({ lean: async () => [{ _id: "company-id", companyName: "Example" }] }),
+  })) as never);
   t.mock.method(StudentProfile, "findOne", (() => {
     const query = {
       select: () => query,
@@ -152,18 +178,21 @@ test("recommendations and skill gaps include parsed resume skills without duplic
     const chain = {
       sort: () => chain,
       limit: () => chain,
-      lean: async () => [internship],
+      lean: async () => [internship, { ...internship, _id: "already-applied" }],
     };
     return chain;
   }) as never);
   t.mock.method(Internship, "findOne", (() => ({
     lean: async () => internship,
   })) as never);
-  const match = t.mock.method(aiClient, "match", async (student) => {
+  const match = t.mock.method(aiClient, "match", async (student, internships) => {
+    assert.equal(Reflect.get(student, "degree"), "B.Tech");
+    assert.deepEqual(Reflect.get(Reflect.get(student, "resumeParsed"), "education"), [{ degree: "B.Tech" }]);
     assert.deepEqual(student.skills, [
       { name: "TypeScript", level: "advanced" },
       { name: "React", level: "intermediate" },
     ]);
+    assert.deepEqual(internships, [internship]);
     return [{
       internship_id: "internship-id",
       score: 100,
@@ -177,7 +206,9 @@ test("recommendations and skill gaps include parsed resume skills without duplic
     return { gaps: [], coverage_pct: 100 };
   });
 
-  assert.equal((await recommendedForStudent("student-id")).length, 1);
+  const recommendations = await recommendedForStudent("student-id");
+  assert.equal(recommendations.length, 1);
+  assert.equal(recommendations[0]?.companyName, "Example");
   assert.equal(match.mock.callCount(), 1);
   assert.equal((await skillGapForStudent("student-id", "internship-id")).coverage_pct, 100);
   assert.equal(skillGap.mock.callCount(), 1);
@@ -214,6 +245,63 @@ test("MongoDB filters the entire result set before pagination", { skip: !process
     assert.equal(filtered.items[0]?.title, "Hidden");
     const nonmatch = await listPublic(searchSchema.parse({ skill: "C++", minimumStipend: 13000 }));
     assert.equal(nonmatch.meta.total, 0);
+  } finally {
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  }
+});
+
+test("real MongoDB listings and AI service update recommendations when skills change", {
+  skip: !process.env.LUMORA_TEST_MONGO_URI || !process.env.LUMORA_TEST_AI_INTEGRATION,
+}, async () => {
+  const { default: mongoose } = await import("mongoose");
+  const { StudentProfile } = await import("../src/modules/students/model.js");
+  const { CompanyProfile } = await import("../src/modules/companies/model.js");
+  const { Internship } = await import("../src/modules/internships/model.js");
+  const { Application } = await import("../src/modules/applications/model.js");
+  const { recommendedForStudent, skillGapForStudent, update } = await import("../src/modules/internships/service.js");
+  const dbName = `lumora_matching_test_${randomUUID().replace(/-/g, "")}`;
+  await mongoose.connect(process.env.LUMORA_TEST_MONGO_URI!, { dbName });
+  try {
+    const userId = new mongoose.Types.ObjectId();
+    const companyUserId = new mongoose.Types.ObjectId();
+    const company = await CompanyProfile.create({ userId: companyUserId, companyName: "Test company" });
+    const profile = await StudentProfile.create({ userId, skills: [{ name: "React", level: "intermediate" }] });
+    const common = {
+      companyId: company._id, domain: "Web", description: "Web development",
+      mode: "remote", deadline: new Date("2099-01-01"), status: "published",
+    };
+    const open = await Internship.create({ ...common, title: "Open role", requiredSkills: ["React", "Docker"] });
+    const applied = await Internship.create({ ...common, title: "Applied role", requiredSkills: ["React"] });
+    await Application.create({ studentId: userId, internshipId: applied._id });
+    const before = await recommendedForStudent(String(userId));
+    assert.equal(before.length, 1);
+    assert.equal(String(before[0]?.internship._id), String(open._id));
+    assert.equal(before[0]?.companyName, "Test company");
+    assert.equal(before[0]?.match?.score, 50);
+    assert.equal((await skillGapForStudent(String(userId), String(open._id))).gaps[0]?.name, "docker");
+    profile.skills.push({ name: "Docker", level: "intermediate" });
+    await profile.save();
+    const after = await recommendedForStudent(String(userId));
+    assert.equal(after[0]?.match?.score, 100);
+    assert.deepEqual(after[0]?.match?.missing_skills, []);
+    open.eligibility = { degrees: ["B.Tech"], branches: [], minCGPA: 7 };
+    await open.save();
+    profile.degree = "B.Sc";
+    profile.cgpa = 8;
+    await profile.save();
+    const educationMismatch = await recommendedForStudent(String(userId));
+    assert.ok((educationMismatch[0]?.match?.score ?? 100) < 100);
+    assert.match(educationMismatch[0]?.match?.rationale ?? "", /does not match listed degrees/);
+    profile.degree = "B.Tech";
+    await profile.save();
+    const educationMatch = await recommendedForStudent(String(userId));
+    assert.equal(educationMatch[0]?.match?.score, 100);
+    assert.match(educationMatch[0]?.match?.rationale ?? "", /profile degree matches/);
+    await update(String(companyUserId), String(open._id), { eligibility: { degrees: [], branches: [] } });
+    const cleared = await Internship.findById(open._id).lean();
+    assert.deepEqual(cleared?.eligibility?.degrees, []);
+    assert.equal(cleared?.eligibility?.minCGPA, undefined);
   } finally {
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();

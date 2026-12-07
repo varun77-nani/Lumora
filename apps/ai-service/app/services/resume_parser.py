@@ -1,23 +1,42 @@
 import io
+import logging
 import os
 import re
 import zipfile
+from functools import lru_cache
 
 import fitz
 import httpx
 from docx import Document
 from fastapi import HTTPException, status
 
-from app.models.schemas import EducationItem, ExperienceItem, ParsedResume
+from app.models.schemas import CertificationItem, EducationItem, ExperienceItem, ParsedResume, ProjectItem
+
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 MAX_RESUME_BYTES = 10 * 1024 * 1024
-ANALYSIS_VERSION = "0.1.0"
+ANALYSIS_VERSION = "0.3.0"
+MAX_RESUME_PAGES = 20
 DEFAULT_SKILLS = {
     "aws", "c", "c++", "c#", "css", "docker", "express", "figma", "git",
     "html", "java", "javascript", "machine learning", "mongodb", "node.js",
     "postgresql", "python", "react", "redis", "sql", "typescript",
 }
-SKILL_ALIASES = {"js": "javascript", "ts": "typescript", "node": "node.js", "mongo": "mongodb"}
+SKILL_ALIASES = {
+    "js": "javascript", "ts": "typescript", "node": "node.js", "nodejs": "node.js",
+    "react.js": "react", "reactjs": "react", "express.js": "express",
+    "mongo": "mongodb", "postgres": "postgresql",
+}
+
+SECTION_NAMES = {
+    "summary": "summary", "profile": "summary", "professional summary": "summary",
+    "education": "education", "academic background": "education",
+    "experience": "experience", "work experience": "experience",
+    "professional experience": "experience", "internships": "experience",
+    "projects": "projects", "personal projects": "projects",
+    "certifications": "certifications", "certificates": "certifications",
+    "skills": "skills", "technical skills": "skills", "technologies": "skills",
+}
 
 
 def _allowed_hosts() -> set[str]:
@@ -56,8 +75,31 @@ async def _download(url: str) -> bytes:
 
 def _extract_text(content: bytes) -> str:
     if content.startswith(b"%PDF-"):
-        with fitz.open(stream=content, filetype="pdf") as document:
-            return "\n".join(page.get_text() for page in document)
+        try:
+            with fitz.open(stream=content, filetype="pdf") as document:
+                if document.is_encrypted:
+                    raise HTTPException(status_code=422, detail="Password-protected resumes cannot be analyzed")
+                if len(document) > MAX_RESUME_PAGES:
+                    raise HTTPException(status_code=422, detail="Resume exceeds the 20 page limit")
+                pages = []
+                for page in document:
+                    text = page.get_text()
+                    if not text.strip() and page.get_images():
+                        if page.rect.width > 2000 or page.rect.height > 2000:
+                            raise HTTPException(status_code=422, detail="Scanned resume page is too large to analyze")
+                        try:
+                            text = page.get_text(textpage=page.get_textpage_ocr(language="eng", dpi=150, full=True))
+                        except RuntimeError as error:
+                            raise HTTPException(status_code=422, detail="Scanned resume could not be read; OCR is unavailable or failed") from error
+                    pages.append(text)
+                text = "\n".join(pages)
+        except HTTPException:
+            raise
+        except (RuntimeError, ValueError) as error:
+            raise HTTPException(status_code=422, detail="Resume PDF is malformed or unreadable") from error
+        if not text.strip():
+            raise HTTPException(status_code=422, detail="No readable text was found in the resume")
+        return text[:100_000]
     if zipfile.is_zipfile(io.BytesIO(content)):
         document = Document(io.BytesIO(content))
         return "\n".join(paragraph.text for paragraph in document.paragraphs)
@@ -74,19 +116,146 @@ def _extract_skills(text: str) -> tuple[list[str], float]:
     return sorted(found), round(confidence, 3)
 
 
-async def parse_resume(url: str) -> ParsedResume:
-    content = await _download(url)
-    text = _extract_text(content)
-    skills, confidence = _extract_skills(text)
-    degrees = re.findall(r"\b(?:B\.?Tech|B\.?E\.?|B\.?Sc\.?|M\.?Tech|MBA|MCA)\b[^\n]{0,80}", text, re.I)
-    roles = re.findall(r"\b(?:Intern|Engineer|Developer|Analyst)\b[^\n]{0,80}", text, re.I)
-    keywords = sorted(set(re.findall(r"\b[A-Z][A-Za-z+#.]{2,}\b", text)))[:40]
+def _sections(text: str) -> dict[str, list[str]]:
+    sections: dict[str, list[str]] = {}
+    current = ""
+    for raw in text.splitlines():
+        line = raw.strip().strip("•").strip()
+        if not line:
+            continue
+        heading = line.rstrip(":").strip().casefold()
+        if heading in SECTION_NAMES:
+            current = SECTION_NAMES[heading]
+        elif current:
+            sections.setdefault(current, []).append(line[:1000])
+    return sections
 
+
+def _labeled_value(line: str, labels: str) -> str | None:
+    match = re.match(rf"^(?:{labels})\s*:\s*(.+)$", line, re.I)
+    return match.group(1).strip() if match else None
+
+
+def _parse_text(text: str) -> ParsedResume:
+    skills, confidence = _extract_skills(text)
+    sections = _sections(text)
+    email = re.search(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", text, re.I)
+    phone = next((match for match in re.finditer(
+        r"(?<!\w)(?:\+\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?){2,4}\d{2,4}(?!\w)", text
+    ) if 10 <= len(re.sub(r"\D", "", match.group(0))) <= 15), None)
+    name = re.search(r"(?im)^\s*(?:full\s+name|name)\s*:\s*([^\n]{2,120})", text)
+    education = []
+    for line in sections.get("education", [])[:20]:
+        degree = re.search(r"\b(?:B\.?Tech|B\.?E\.?|B\.?Sc\.?|M\.?Tech|M\.?Sc\.?|MBA|MCA)\b", line, re.I)
+        year = re.search(r"\b(?:graduation|graduated|graduating)\s*(?:year)?\s*[:\-]?\s*((?:19|20)\d{2})\b", line, re.I)
+        grade = re.search(r"\b(?:CGPA|GPA|percentage)\s*[:\-]?\s*[\d.]+%?", line, re.I)
+        education.append(EducationItem(
+            institution=_labeled_value(line, "institution|college|university"),
+            degree=_labeled_value(line, "degree") or (degree.group(0) if degree else None),
+            branch=_labeled_value(line, "branch|specialization|specialisation"),
+            year=int(year.group(1)) if year else None,
+            grade=grade.group(0) if grade else None,
+            description=line,
+        ))
+    keywords = sorted(set(re.findall(r"\b[A-Z][A-Za-z+#.]{2,}\b", text)))[:40]
     return ParsedResume(
+        full_name=name.group(1).strip() if name else None,
+        email=email.group(0) if email else None,
+        phone=phone.group(0).strip() if phone else None,
+        professional_summary="\n".join(sections.get("summary", []))[:4000] or None,
         skills=skills,
-        education=[EducationItem(degree=value.strip()) for value in degrees[:5]],
-        experience=[ExperienceItem(role=value.strip()) for value in roles[:5]],
+        education=education,
+        experience=[ExperienceItem(
+            company=_labeled_value(line, "company|organization|organisation|employer"),
+            role=_labeled_value(line, "role|position|job title"),
+            duration=_labeled_value(line, "duration"),
+            summary=line,
+        ) for line in sections.get("experience", [])[:30]],
+        projects=[ProjectItem(
+            name=_labeled_value(line, "project|project name"),
+            description=line,
+            technologies=_extract_skills(line)[0],
+        ) for line in sections.get("projects", [])[:30]],
+        certifications=[CertificationItem(name=line) for line in sections.get("certifications", [])[:30]],
         keywords=keywords,
         confidence=confidence,
         analysis_version=ANALYSIS_VERSION,
     )
+
+
+@lru_cache(maxsize=1)
+def _load_nlp():
+    import spacy
+    return spacy.load(os.getenv("LUMORA_NLP_MODEL", "en_core_web_sm"), disable=["parser", "lemmatizer"])
+
+
+def _enrich_with_nlp(text: str, result: ParsedResume) -> None:
+    sections = _sections(text)
+    header = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.rstrip(":").casefold() in SECTION_NAMES:
+            break
+        if line:
+            header.append(line[:1000])
+        if len(header) == 5:
+            break
+    lines = (
+        header + sections.get("education", [])[:20] + sections.get("experience", [])[:30]
+        + sections.get("skills", [])[:30]
+    )
+    documents = list(_load_nlp().pipe(lines, batch_size=32))
+    cursor = 0
+    header_docs = documents[cursor:cursor + len(header)]
+    cursor += len(header)
+    if not result.full_name:
+        result.full_name = next((
+            entity.text for doc in header_docs for entity in doc.ents
+            if entity.label_ == "PERSON" and entity.text.strip() == doc.text.strip()
+        ), None)
+    for item in result.education:
+        doc = documents[cursor]
+        cursor += 1
+        if not item.institution:
+            item.institution = next((
+                entity.text for entity in doc.ents
+                if entity.label_ == "ORG" and entity.text.strip() == doc.text.strip()
+            ), None)
+    for item in result.experience:
+        doc = documents[cursor]
+        cursor += 1
+        if not item.company:
+            item.company = next((
+                entity.text for entity in doc.ents
+                if entity.label_ == "ORG" and re.search(r"\b(?:at|employed by)\s+$", doc.text[:entity.start_char], re.I)
+            ), None)
+    skills = set(result.skills)
+    for doc in documents[cursor:]:
+        for entity in doc.ents:
+            if entity.label_ in {"PRODUCT", "LANGUAGE"} and len(entity.text) <= 100:
+                name = entity.text.strip().casefold()
+                if name:
+                    skills.add(SKILL_ALIASES.get(name, name))
+    result.skills = sorted(skills)[:200]
+
+
+def analyze_text(text: str) -> ParsedResume:
+    result = _parse_text(text)
+    provider = os.getenv("LUMORA_NLP_PROVIDER", "spacy").strip().casefold()
+    if provider == "rules":
+        return result
+    if provider != "spacy":
+        raise HTTPException(status_code=503, detail="Invalid NLP provider configuration")
+    try:
+        _enrich_with_nlp(text, result)
+    except (ImportError, OSError, RuntimeError) as error:
+        logging.getLogger(__name__).warning("Local NLP model unavailable; using rule-based extraction (%s)", type(error).__name__)
+        result = _parse_text(text)
+        result.analysis_warnings.append("Local NLP model unavailable; rule-based extraction was used.")
+        return result
+    result.analysis_method = "spacy"
+    return result
+
+
+async def parse_resume(url: str) -> ParsedResume:
+    return analyze_text(_extract_text(await _download(url)))

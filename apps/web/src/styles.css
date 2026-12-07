@@ -2095,6 +2095,12 @@ body { background: var(--color-bg); }
 .message { border-radius: 8px; box-shadow: none; }
 .message p { font-size: 13px; line-height: 1.5; }
 .chat-composer { margin-bottom: 0; }
+.recommendation-section, .resume-analysis { margin: 20px 0; }
+.resume-analysis h3 { margin: 16px 0 6px; font-size: 13px; text-transform: capitalize; }
+.resume-analysis li { margin: 4px 0; overflow-wrap: anywhere; }
+.extracted-skills { display: flex; flex-wrap: wrap; gap: 8px; }
+.preference-option { display: flex !important; align-items: center; gap: 8px; margin: 8px 0; }
+.form .preference-option input { width: auto; min-height: 0; }
 
 @media (max-width: 700px) {
   .landing-hero { padding: 48px 0; }

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../lib/api";
@@ -16,8 +16,24 @@ interface Internship {
   durationMonths?: number;
   stipendAmount?: number;
   requiredSkills: string[];
+  eligibility?: { degrees?: string[]; branches?: string[]; minCGPA?: number };
   deadline: string;
   createdAt?: string;
+}
+
+interface Recommendation {
+  internship: Internship;
+  companyName: string | null;
+  match: { score: number; matched_skills: string[]; missing_skills: string[]; rationale: string };
+}
+
+function InternshipEligibility({ eligibility }: { eligibility: Internship["eligibility"] }) {
+  if (!eligibility || (!eligibility.degrees?.length && !eligibility.branches?.length && eligibility.minCGPA == null)) return null;
+  return <div className="muted">
+    {Boolean(eligibility.degrees?.length) && <p>Eligible degrees: {eligibility.degrees?.join(", ")}</p>}
+    {Boolean(eligibility.branches?.length) && <p>Eligible branches: {eligibility.branches?.join(", ")}</p>}
+    {eligibility.minCGPA != null && <p>Minimum CGPA: {eligibility.minCGPA}/10</p>}
+  </div>;
 }
 
 interface Application {
@@ -33,7 +49,7 @@ export function StudentDashboard() {
   const { user } = useAppSelector((state) => state.auth);
   const profile = useQuery({
     queryKey: ["student-profile"],
-    queryFn: () => apiRequest<Record<string, unknown>>("/students/me"),
+    queryFn: () => apiRequest<StudentProfile>("/students/me"),
   });
   const applications = useQuery({
     queryKey: ["student-applications"],
@@ -49,7 +65,7 @@ export function StudentDashboard() {
   });
   const recommendations = useQuery({
     queryKey: ["internship-recommendations"],
-    queryFn: () => apiRequest<Array<{ internship: Internship; match: { score: number } | null }>>("/internships/recommended"),
+    queryFn: () => apiRequest<Recommendation[]>("/internships/recommended"),
   });
   const notifications = useQuery({
     queryKey: ["notifications"],
@@ -67,7 +83,7 @@ export function StudentDashboard() {
       profile.data.branch,
       profile.data.graduationYear,
       profile.data.cgpa,
-      (profile.data.skills as Array<{ name: string }> | undefined)?.length,
+      profile.data.skills?.length,
       profile.data.resumeDocumentId,
     ].filter(Boolean).length
     : 0;
@@ -155,19 +171,36 @@ export function StudentDashboard() {
               <p className="empty-state">Complete your profile to get more relevant recommendations.</p>
             )}
             <div className="data-list">
-              {suggestedInternships.map(({ internship, match }) => (
+              {suggestedInternships.map(({ internship, match, companyName }) => (
                 <div className="data-row" key={internship._id}>
                   <div className="data-row-main">
                     <strong>{internship.title}</strong>
-                    <span>{internship.domain}{internship.location ? ` · ${internship.location}` : ""}</span>
+                    <span>{companyName || internship.domain}{internship.location ? ` · ${internship.location}` : ""}</span>
+                    <span>Matching skills: {match.matched_skills.join(", ") || "None identified"}</span>
                   </div>
-                  {match && <span className="status-badge accent">{Math.round(match.score)}% match</span>}
+                  <span className="status-badge accent">{Math.round(match.score)}% match</span>
                 </div>
               ))}
             </div>
           </article>
         </div>
         <div className="dashboard-stack">
+          <article className="surface-card section-card">
+            <div className="section-card-heading"><h2>Resume analysis</h2><Link className="text-link" to="/student/profile">View analysis</Link></div>
+            <p className="muted">Status: {profile.data?.resumeAnalysisStatus || "No resume uploaded"}</p>
+            {profile.data?.resumeAnalysisStatus === "completed" && (
+              <p className="muted">{profile.data.resumeParsed?.skills?.length ?? 0} skills extracted
+                {profile.data.resumeParsed?.parsedAt ? ` · Analyzed ${new Date(profile.data.resumeParsed.parsedAt).toLocaleDateString()}` : ""}
+              </p>
+            )}
+          </article>
+          {suggestedInternships[0]?.match.missing_skills.length ? (
+            <article className="surface-card section-card">
+              <h2>Skills to develop</h2>
+              <p className="muted">Missing required skills for {suggestedInternships[0].internship.title}: {suggestedInternships[0].match.missing_skills.join(", ")}.</p>
+              <Link className="text-link" to="/student/internships">Review recommendations</Link>
+            </article>
+          ) : null}
           <article className="surface-card section-card">
             <div className="section-card-heading">
               <h2>Profile completion</h2>
@@ -208,6 +241,7 @@ export function StudentDashboard() {
 }
 
 export function StudentInternshipsPage() {
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [domain, setDomain] = useState("");
   const [location, setLocation] = useState("");
@@ -233,6 +267,10 @@ export function StudentInternshipsPage() {
     queryKey: ["internships", searchParams],
     queryFn: () => apiRequest<Internship[]>(`/internships?${searchParams}`),
   });
+  const recommendations = useQuery({
+    queryKey: ["internship-recommendations"],
+    queryFn: () => apiRequest<Recommendation[]>("/internships/recommended"),
+  });
   const nextParams = new URLSearchParams(searchParams);
   nextParams.set("page", String(page + 1));
   const nextSearchParams = nextParams.toString();
@@ -251,6 +289,7 @@ export function StudentInternshipsPage() {
         body: JSON.stringify({ internshipId }),
       });
       setMessage("Application submitted.");
+      await queryClient.invalidateQueries({ queryKey: ["internship-recommendations"] });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not apply.");
     }
@@ -268,6 +307,35 @@ export function StudentInternshipsPage() {
         </div>
         <Link className="button button-secondary" to="/student/profile">Complete your profile</Link>
       </header>
+      {message && <p className="success-message" role="status">{message}</p>}
+      {error && <p className="error-message" role="alert">{error}</p>}
+      <article className="surface-card section-card recommendation-section">
+        <div className="section-card-heading">
+          <h2>Recommended for you</h2>
+          <button type="button" className="button button-secondary" disabled={recommendations.isFetching} onClick={() => void recommendations.refetch()}>
+            {recommendations.isFetching ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
+        <p className="muted">Matches use your profile and resume. Review the requirements before applying.</p>
+        {recommendations.isError && <p className="error-message" role="alert">Could not load recommendations. Try refreshing.</p>}
+        {!recommendations.isLoading && !recommendations.isError && !recommendations.data?.length && <p className="empty-state">No recommendations are available yet.</p>}
+        <div className="card-list">
+          {recommendations.data?.slice(0, 5).map(({ internship, companyName, match }) => (
+            <article className="surface-card" key={internship._id}>
+              <div className="section-card-heading">
+                <h2>{internship.title}</h2><span className="status-badge accent">{Math.round(match.score)}% match</span>
+              </div>
+              <p className="muted">{companyName || "Company not available"} · {internship.domain} · {internship.location || "Location not specified"} · {internship.mode}</p>
+              <p className="muted">Matching skills: {match.matched_skills.join(", ") || "None identified"}</p>
+              <p className="muted">Skills to learn: {match.missing_skills.join(", ") || "No required skill gaps identified"}</p>
+              <p className="muted">{match.rationale}</p>
+              <p className="muted">{internship.durationMonths ? `${internship.durationMonths} months` : "Duration not specified"} · {internship.stipendAmount != null ? `₹${internship.stipendAmount.toLocaleString("en-IN")} / month` : "Stipend not specified"} · Apply by {new Date(internship.deadline).toLocaleDateString()}</p>
+              <details><summary>View details</summary><p className="muted internship-description">{internship.description}</p><InternshipEligibility eligibility={internship.eligibility} /></details>
+              <button className="button button-primary" type="button" onClick={() => void apply(internship._id)}>Apply now</button>
+            </article>
+          ))}
+        </div>
+      </article>
       <div className="filter-bar">
         <label className="filter-control filter-search">
           <span>Search roles and skills</span>
@@ -315,8 +383,6 @@ export function StudentInternshipsPage() {
           </select>
         </label>
       </div>
-      {message && <p className="success-message" role="status">{message}</p>}
-      {error && <p className="error-message" role="alert">{error}</p>}
       {internships.isLoading && <p>Loading opportunities…</p>}
       {internships.isError && <p className="error-message">Could not load internships. Try again.</p>}
       <div className="card-list internship-list">
@@ -338,7 +404,7 @@ export function StudentInternshipsPage() {
                   <span className="skill-tag" key={requiredSkill}>{requiredSkill}</span>
                 ))}
               </div>
-              {expandedId === internship._id && <p className="muted internship-description">{internship.description}</p>}
+              {expandedId === internship._id && <><p className="muted internship-description">{internship.description}</p><InternshipEligibility eligibility={internship.eligibility} /></>}
             </div>
             <div className="internship-actions">
               <button
@@ -467,12 +533,19 @@ export function StudentProfilePage() {
   const [uploading, setUploading] = useState(false);
   const [downloadError, setDownloadError] = useState("");
   const [downloadingResume, setDownloadingResume] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [updatingSkill, setUpdatingSkill] = useState<string | null>(null);
   const profile = useQuery({
     queryKey: ["student-profile"],
     queryFn: () => apiRequest<StudentProfile>("/students/me"),
     refetchInterval: (query) =>
-      query.state.data?.resumeAnalysisStatus === "pending" ? 3000 : false,
+      ["pending", "processing"].includes(query.state.data?.resumeAnalysisStatus ?? "") ? 3000 : false,
   });
+  useEffect(() => {
+    if (profile.data?.resumeAnalysisStatus === "completed") {
+      void queryClient.invalidateQueries({ queryKey: ["internship-recommendations"] });
+    }
+  }, [profile.data?.resumeAnalysisStatus, profile.data?.resumeDocumentId, queryClient]);
 
   async function uploadResume(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -493,10 +566,41 @@ export function StudentProfilePage() {
       setUploadMessage("Resume uploaded. AI analysis is processing.");
       formElement.reset();
       await queryClient.invalidateQueries({ queryKey: ["student-profile"] });
+      await queryClient.invalidateQueries({ queryKey: ["internship-recommendations"] });
     } catch (reason) {
       setUploadError(reason instanceof Error ? reason.message : "Could not upload resume.");
+      await queryClient.invalidateQueries({ queryKey: ["student-profile"] });
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function retryAnalysis() {
+    setRetrying(true);
+    setUploadError("");
+    try {
+      await apiRequest("/students/me/resume-analysis/retry", { method: "POST" });
+      await queryClient.invalidateQueries({ queryKey: ["student-profile"] });
+    } catch (reason) {
+      setUploadError(reason instanceof Error ? reason.message : "Could not retry analysis.");
+    } finally {
+      setRetrying(false);
+    }
+  }
+
+  async function toggleExtractedSkill(skill: string) {
+    const ignored = profile.data?.ignoredResumeSkills ?? [];
+    const next = ignored.includes(skill) ? ignored.filter((item) => item !== skill) : [...ignored, skill];
+    setUpdatingSkill(skill);
+    setUploadError("");
+    try {
+      await apiRequest("/students/me", { method: "PUT", body: JSON.stringify({ ignoredResumeSkills: next }) });
+      await queryClient.invalidateQueries({ queryKey: ["student-profile"] });
+      await queryClient.invalidateQueries({ queryKey: ["internship-recommendations"] });
+    } catch (reason) {
+      setUploadError(reason instanceof Error ? reason.message : "Could not update the extracted skill.");
+    } finally {
+      setUpdatingSkill(null);
     }
   }
 
@@ -529,15 +633,42 @@ export function StudentProfilePage() {
       </header>
       {profile.isLoading && <p>Loading profile…</p>}
       {profile.isError && <p className="error-message">Could not load your profile.</p>}
+      {uploadError && <p className="error-message" role="alert">{uploadError}</p>}
       {profile.data && <StudentProfileForm profile={profile.data} email={user?.email} />}
       {profile.data && (
-        <div className="surface-card">
-          <p><strong>College:</strong> {String(profile.data.college || "Not added")}</p>
-          <p><strong>Degree:</strong> {String(profile.data.degree || "Not added")}</p>
-          <p><strong>Branch:</strong> {String(profile.data.branch || "Not added")}</p>
-          <p><strong>Resume analysis:</strong> {String(profile.data.resumeAnalysisStatus || "No resume uploaded")}</p>
-          {typeof profile.data.resumeParsed === "object" && profile.data.resumeParsed !== null && (
-            <p><strong>Extracted skills:</strong> {((profile.data.resumeParsed as { skills?: string[] }).skills ?? []).join(", ") || "No skills detected"}</p>
+        <div className="surface-card resume-analysis">
+          <h2>Resume analysis</h2>
+          <p>Status: {profile.data.resumeAnalysisStatus || "No resume uploaded"}</p>
+          {["pending", "processing"].includes(profile.data.resumeAnalysisStatus ?? "") && <p className="muted" role="status">Analyzing your resume. This page will update automatically.</p>}
+          {profile.data.resumeAnalysisStatus === "failed" && <>
+            <p className="error-message" role="alert">Analysis failed. Try again or upload a readable PDF.</p>
+            <button type="button" className="button button-secondary" disabled={retrying} onClick={() => void retryAnalysis()}>{retrying ? "Retrying…" : "Retry analysis"}</button>
+          </>}
+          {profile.data.resumeAnalysisStatus === "completed" && profile.data.resumeParsed && (
+            <>
+              <p className="muted">Extracted from your resume. Review these results and correct your profile above; they do not overwrite your entries.</p>
+              {profile.data.resumeParsed.analysisMethod && <p className="muted">Analysis method: {profile.data.resumeParsed.analysisMethod === "spacy" ? "Local NLP and rules" : "Rules"}</p>}
+              {profile.data.resumeParsed.analysisWarnings?.map((warning) => <p className="error-message" role="status" key={warning}>{warning}</p>)}
+              {profile.data.resumeParsed.fullName && <p><strong>Name:</strong> {profile.data.resumeParsed.fullName}</p>}
+              {profile.data.resumeParsed.email && <p><strong>Email:</strong> {profile.data.resumeParsed.email}</p>}
+              {profile.data.resumeParsed.phone && <p><strong>Phone:</strong> {profile.data.resumeParsed.phone}</p>}
+              {profile.data.resumeParsed.professionalSummary && <p><strong>Summary:</strong> {profile.data.resumeParsed.professionalSummary}</p>}
+              <h3>Extracted skills</h3>
+              <p className="muted">Exclude an incorrect skill from matching. Skills you entered manually remain included.</p>
+              {profile.data.resumeParsed.skills?.length ? <div className="extracted-skills">
+                {profile.data.resumeParsed.skills.map((skill) => (
+                  <button type="button" className="button button-secondary" key={skill} disabled={updatingSkill !== null} onClick={() => void toggleExtractedSkill(skill)}>
+                    {skill} · {profile.data?.ignoredResumeSkills?.includes(skill) ? "Include" : "Exclude"}
+                  </button>
+                ))}
+              </div> : <p className="muted">None detected</p>}
+              {(["education", "experience", "projects", "certifications"] as const).map((section) => {
+                const items = profile.data?.resumeParsed?.[section] ?? [];
+                return <div key={section}><h3>{section[0].toUpperCase() + section.slice(1)}</h3>
+                  {items.length ? <ul>{items.map((item, index) => <li key={index}>{"description" in item && item.description || "summary" in item && item.summary || "name" in item && item.name || "No details detected"}</li>)}</ul> : <p className="muted">None detected</p>}
+                </div>;
+              })}
+            </>
           )}
         </div>
       )}
@@ -546,7 +677,6 @@ export function StudentProfilePage() {
         <label>Upload PDF (max 10 MB)
           <input name="resume" type="file" accept=".pdf,application/pdf" required />
         </label>
-        {uploadError && <p className="error-message" role="alert">{uploadError}</p>}
         {uploadMessage && <p className="success-message" role="status">{uploadMessage}</p>}
         {profile.data?.resumeDocumentId && (
           <div>

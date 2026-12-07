@@ -6,6 +6,7 @@ import { asyncHandler } from "../../utils/asyncHandler.js";
 import { AppError } from "../../utils/AppError.js";
 import * as service from "./service.js";
 import { enqueueResumeAnalysis } from "../../jobs/aiReindex.js";
+import { StudentProfile } from "../students/model.js";
 
 const uploadFile = multer({
   storage: multer.memoryStorage(),
@@ -73,10 +74,15 @@ documentRouter.post(
       metadata.relatedEntity,
     );
     if (metadata.type === "resume") {
-      await enqueueResumeAnalysis({
-        documentId: document.id,
-        studentId: req.user!.id,
-      });
+      try {
+        await enqueueResumeAnalysis({ documentId: document.id, studentId: req.user!.id });
+      } catch {
+        await StudentProfile.updateOne(
+          { userId: req.user!.id, resumeDocumentId: document.id, resumeAnalysisStatus: "pending" },
+          { $set: { resumeAnalysisStatus: "failed" } },
+        );
+        throw new AppError(503, "Resume was saved, but analysis could not be queued. Retry from your profile.");
+      }
     }
     res.status(201).json({ success: true, data: document });
   }),

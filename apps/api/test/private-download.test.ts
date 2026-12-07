@@ -40,3 +40,17 @@ test("privateDownloadUrl preserves a PDF attachment extension", () => {
   assert.equal(url.searchParams.get("format"), "pdf");
   assert.equal(url.searchParams.get("attachment"), "Resume.pdf");
 });
+
+test("resume download selects its MIME type and remains owner-authorized", async (t) => {
+  const { Document } = await import("../src/modules/documents/model.js");
+  const { getDownloadUrl } = await import("../src/modules/documents/service.js");
+  t.mock.method(Document, "findById", (() => ({
+    select: async (fields: string) => {
+      assert.ok(fields.split(" ").includes("mimeType"));
+      return { ownerId: "owner", type: "resume", mimeType: "application/pdf", publicId: "document-id", originalName: "Resume.pdf" };
+    },
+  })) as never);
+  const result = await getDownloadUrl("document-id", "owner", "student");
+  assert.equal(result.mimeType, "application/pdf");
+  await assert.rejects(getDownloadUrl("document-id", "other", "student"), /cannot access/);
+});

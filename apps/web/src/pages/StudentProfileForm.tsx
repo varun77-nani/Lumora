@@ -16,10 +16,26 @@ export interface StudentProfile {
   bio?: string;
   skills?: { name: string; level: string }[];
   interests?: string[];
+  preferredModes?: ("remote" | "onsite" | "hybrid")[];
+  preferredLocations?: string[];
+  ignoredResumeSkills?: string[];
   experience?: Experience[];
   certifications?: Certification[];
   resumeAnalysisStatus?: string;
-  resumeParsed?: { skills?: string[] };
+  resumeParsed?: {
+    fullName?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    professionalSummary?: string | null;
+    skills?: string[];
+    education?: { description?: string | null }[];
+    experience?: { summary?: string | null }[];
+    projects?: { name?: string | null; description?: string | null; technologies?: string[] }[];
+    certifications?: { name: string }[];
+    parsedAt?: string;
+    analysisMethod?: "rules" | "spacy";
+    analysisWarnings?: string[];
+  };
 }
 
 export function StudentProfileForm({ profile, email }: { profile: StudentProfile; email?: string }) {
@@ -50,9 +66,12 @@ export function StudentProfileForm({ profile, email }: { profile: StudentProfile
           college: text("college"), degree: text("degree"), branch: text("branch"),
           graduationYear: number("graduationYear"), cgpa: number("cgpa"),
           skills, interests: list("interests"), experience, certifications,
+          preferredModes: form.getAll("preferredModes").map(String),
+          preferredLocations: list("preferredLocations"),
         }),
       });
       await queryClient.invalidateQueries({ queryKey: ["student-profile"] });
+      await queryClient.invalidateQueries({ queryKey: ["internship-recommendations"] });
       setMessage("Profile saved.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save your profile.");
@@ -84,6 +103,16 @@ export function StudentProfileForm({ profile, email }: { profile: StudentProfile
       <h2>Technical skills</h2>
       <label>Skills (comma-separated)<input name="skills" defaultValue={(profile.skills ?? []).map((skill) => skill.name).join(", ")} /></label>
       <label>Interests (comma-separated)<input name="interests" defaultValue={(profile.interests ?? []).join(", ")} /></label>
+      <label>Preferred locations (comma-separated)<input name="preferredLocations" defaultValue={(profile.preferredLocations ?? []).join(", ")} /></label>
+      <fieldset>
+        <legend>Preferred work arrangements</legend>
+        {(["remote", "onsite", "hybrid"] as const).map((mode) => (
+          <label key={mode} className="preference-option">
+            <input type="checkbox" name="preferredModes" value={mode} defaultChecked={profile.preferredModes?.includes(mode)} />
+            {mode === "onsite" ? "On-site" : mode === "remote" ? "Remote" : "Hybrid"}
+          </label>
+        ))}
+      </fieldset>
       <h2>Experience</h2>
       {experience.map((item, index) => (
         <fieldset key={index} className="form">

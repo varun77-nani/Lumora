@@ -12,18 +12,29 @@ export interface StudentProfileDocument extends Document {
   bio?: string;
   skills: { name: string; level: string }[];
   interests: string[];
+  preferredModes: ("remote" | "onsite" | "hybrid")[];
+  preferredLocations: string[];
+  ignoredResumeSkills: string[];
   experience: { company: string; role: string; startMonth?: string; endMonth?: string; summary?: string }[];
   certifications: { name: string; issuer?: string; issueMonth?: string; credentialUrl?: string }[];
   resumeUrl?: string;
   resumeDocumentId?: Types.ObjectId;
-  resumeAnalysisStatus?: "pending" | "completed" | "failed";
+  resumeAnalysisStatus?: "pending" | "processing" | "completed" | "failed";
   resumeParsed?: {
+    fullName?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    professionalSummary?: string | null;
     skills: string[];
-    education: { institution?: string; degree?: string; year?: number }[];
-    experience: { company?: string; role?: string; summary?: string }[];
+    education: { institution?: string | null; degree?: string | null; branch?: string | null; year?: number | null; grade?: string | null; description?: string | null }[];
+    experience: { company?: string | null; role?: string | null; duration?: string | null; summary?: string | null }[];
+    projects: { name?: string | null; description?: string | null; technologies: string[] }[];
+    certifications: { name: string; issuer?: string | null; date?: string | null }[];
     keywords: string[];
     confidence: number;
     analysisVersion: string;
+    analysisMethod?: "rules" | "spacy";
+    analysisWarnings?: string[];
     parsedAt: Date;
   };
 }
@@ -44,6 +55,9 @@ const studentProfileSchema = new Schema<StudentProfileDocument>(
       default: [],
     },
     interests: { type: [String], default: [] },
+    preferredModes: { type: [{ type: String, enum: ["remote", "onsite", "hybrid"] }], default: [] },
+    preferredLocations: { type: [{ type: String, trim: true, maxlength: 160 }], default: [] },
+    ignoredResumeSkills: { type: [{ type: String, trim: true, maxlength: 100 }], default: [] },
     experience: {
       type: [{
         company: { type: String, required: true, trim: true, maxlength: 160 },
@@ -65,14 +79,22 @@ const studentProfileSchema = new Schema<StudentProfileDocument>(
     },
     resumeUrl: String,
     resumeDocumentId: { type: Schema.Types.ObjectId, ref: "Document" },
-    resumeAnalysisStatus: { type: String, enum: ["pending", "completed", "failed"] },
+    resumeAnalysisStatus: { type: String, enum: ["pending", "processing", "completed", "failed"] },
     resumeParsed: {
+      fullName: String,
+      email: String,
+      phone: String,
+      professionalSummary: String,
       skills: [String],
-      education: [{ institution: String, degree: String, year: Number }],
-      experience: [{ company: String, role: String, summary: String }],
+      education: [{ institution: String, degree: String, branch: String, year: Number, grade: String, description: String }],
+      experience: [{ company: String, role: String, duration: String, summary: String }],
+      projects: [{ name: String, description: String, technologies: [String] }],
+      certifications: [{ name: String, issuer: String, date: String }],
       keywords: [String],
       confidence: { type: Number, min: 0, max: 1 },
       analysisVersion: String,
+      analysisMethod: { type: String, enum: ["rules", "spacy"] },
+      analysisWarnings: [String],
       parsedAt: Date,
     },
   },

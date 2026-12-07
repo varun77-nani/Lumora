@@ -16,14 +16,16 @@ type UpdateInput = Omit<z.infer<typeof updateInternshipSchema>, "durationMonths"
 
 function combinedStudentSkills(profile: {
   skills?: { name: string; level: string }[];
+  ignoredResumeSkills?: string[];
   resumeParsed?: { skills?: string[] };
 }): { name: string; level: string }[] {
   const skills = [...(profile.skills ?? [])];
   const knownSkills = new Set(skills.map(({ name }) => name.trim().toLocaleLowerCase()));
+  const ignoredSkills = new Set((profile.ignoredResumeSkills ?? []).map((name) => name.trim().toLocaleLowerCase()));
   for (const name of profile.resumeParsed?.skills ?? []) {
     const normalized = name.trim();
     const key = normalized.toLocaleLowerCase();
-    if (normalized && !knownSkills.has(key)) {
+    if (normalized && !knownSkills.has(key) && !ignoredSkills.has(key)) {
       skills.push({ name: normalized, level: "intermediate" });
       knownSkills.add(key);
     }
@@ -118,24 +120,39 @@ export async function getPublic(id: string) {
 }
 
 export async function recommendedForStudent(userId: string) {
-  const [profile, internships] = await Promise.all([
+  const [profile, internships, applications] = await Promise.all([
     StudentProfile.findOne({ userId }).lean(),
     Internship.find({ status: "published", deadline: { $gt: new Date() } })
       .sort({ createdAt: -1 })
       .limit(100)
       .lean(),
+    Application.find({ studentId: userId }).select("internshipId").lean(),
   ]);
   if (!profile) throw new AppError(404, "Student profile not found");
-  if (internships.length === 0) return [];
+  const applied = new Set(applications.map((application) => String(application.internshipId)));
+  const available = internships.filter((internship) => !applied.has(String(internship._id)));
+  if (available.length === 0) return [];
 
   const matches = await aiClient.match({
-    ...profile,
     skills: combinedStudentSkills(profile),
-  }, internships);
+    interests: profile.interests,
+    experience: profile.experience,
+    certifications: profile.certifications,
+    resumeParsed: { education: profile.resumeParsed?.education, experience: profile.resumeParsed?.experience, projects: profile.resumeParsed?.projects, certifications: profile.resumeParsed?.certifications },
+    preferredModes: profile.preferredModes,
+    preferredLocations: profile.preferredLocations,
+    branch: profile.branch,
+    degree: profile.degree,
+    cgpa: profile.cgpa,
+  }, available);
+  const companies = await CompanyProfile.find({ _id: { $in: available.map((item) => item.companyId) } })
+    .select("companyName").lean();
+  const companyNames = new Map(companies.map((company) => [String(company._id), company.companyName]));
   const byId = new Map(matches.map((match) => [match.internship_id, match]));
-  return internships
+  return available
     .map((internship) => ({
       internship,
+      companyName: companyNames.get(String(internship.companyId)) ?? null,
       match: byId.get(String(internship._id)) ?? null,
     }))
     .filter((entry) => entry.match !== null)
@@ -144,7 +161,7 @@ export async function recommendedForStudent(userId: string) {
 
 export async function skillGapForStudent(userId: string, internshipId: string) {
   const [profile, internship] = await Promise.all([
-    StudentProfile.findOne({ userId }).select("skills resumeParsed.skills").lean(),
+    StudentProfile.findOne({ userId }).select("skills ignoredResumeSkills resumeParsed.skills").lean(),
     getPublic(internshipId),
   ]);
   if (!profile) throw new AppError(404, "Student profile not found");

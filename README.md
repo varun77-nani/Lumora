@@ -130,6 +130,44 @@ experience, and certifications on the profile page. Name and email remain
 account-managed. Resume upload and analysis remain separate from profile edits.
 Older profiles and string-based skill updates remain supported.
 
+Resume analysis uses private Cloudinary downloads and a BullMQ worker. The
+profile shows pending, processing, completed, or failed status, and failed
+analyses can be retried. Extracted data is separate from manually entered data;
+students can exclude incorrect extracted skills from matching. Uploading a new
+resume clears the previous extraction and exclusions. Text-based PDFs use
+PyMuPDF; image-only PDF pages use its Tesseract OCR support when available.
+The AI-service Docker image includes English Tesseract data. For local OCR,
+install Tesseract and set `TESSDATA_PREFIX` to its tessdata directory.
+
+By default, extraction combines rules with the locally installed spaCy English
+NER model (`LUMORA_NLP_PROVIDER=spacy`, `LUMORA_NLP_MODEL=en_core_web_sm`).
+The pinned model is installed from its official release by `pip install -r
+requirements.txt`; Compose passes these settings to the AI service. Set the
+provider to `rules` to use only the rule-based parser. No external AI API or
+paid AI service is used. If spaCy or the configured model cannot load, analysis
+falls back to rules and displays a warning. A general-purpose NER model is not a
+resume-specialized model: it only supplements entity fields, and the limited
+skill vocabulary and section rules can miss or misclassify information.
+Students should review all results. The existing confidence value reflects rule
+skill coverage, not model confidence. Unreadable PDFs fail rather than producing
+an empty successful analysis. PDFs are limited to 10 MB and 20 pages.
+
+Recommendations are recalculated from published, unexpired internships and the
+student's current profile and extracted skills. Already-applied roles are
+excluded. Required skills, preferred skills, interests, experience/project/certification
+terms, and explicit location/work-arrangement preferences are weighted 55, 15,
+15, 10, 5 and 5 respectively; a manually entered degree is compared against
+optional company-specified degrees with weight 15. Unavailable dimensions are omitted and the
+remaining weights normalized. Scores are heuristic and not hiring decisions.
+Companies may also specify eligible branches and a minimum CGPA on a 10-point
+scale. Listings are excluded for a known manual branch mismatch or CGPA below
+the minimum; missing information is reported rather than treated as ineligible.
+Degree equivalence uses limited normalization and should be verified. Resume-only
+degrees are unverified and do not filter listings or affect scores. The current
+query considers the 100 most recent listings; duration and stipend preferences
+are not represented in matching. Matches are not persisted; refreshing
+recomputes them.
+
 ### Password recovery
 
 Set `LUMORA_SMTP_HOST`, `LUMORA_SMTP_PORT`, `LUMORA_SMTP_USER`,

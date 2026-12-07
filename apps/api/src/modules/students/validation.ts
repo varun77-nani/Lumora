@@ -9,6 +9,9 @@ export const studentProfileUpdateSchema = studentProfileSchema.extend({
   cgpa: z.number().min(0).max(10).nullable().optional(),
   phone: optionalText(40),
   location: optionalText(160),
+  preferredModes: z.array(z.enum(["remote", "onsite", "hybrid"])).max(3).optional(),
+  preferredLocations: z.array(z.string().trim().min(1).max(160)).max(20).optional(),
+  ignoredResumeSkills: z.array(z.string().trim().min(1).max(100)).max(200).optional(),
   bio: optionalText(2000),
   skills: z.array(z.union([
     z.string().trim().min(1).max(80),

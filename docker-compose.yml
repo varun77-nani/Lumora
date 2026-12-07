@@ -30,6 +30,8 @@ services:
     restart: unless-stopped
     environment:
       LUMORA_AI_INTERNAL_API_KEY: ${LUMORA_AI_INTERNAL_API_KEY:?Set LUMORA_AI_INTERNAL_API_KEY in .env}
+      LUMORA_NLP_PROVIDER: ${LUMORA_NLP_PROVIDER:-spacy}
+      LUMORA_NLP_MODEL: ${LUMORA_NLP_MODEL:-en_core_web_sm}
     expose:
       - "8000"
 

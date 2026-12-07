@@ -99,6 +99,11 @@ export const createInternshipSchema = z.object({
   stipendAmount: z.number().nonnegative().optional(),
   requiredSkills: z.array(z.string().trim().min(1).max(80)).max(100).default([]),
   preferredSkills: z.array(z.string().trim().min(1).max(80)).max(100).default([]),
+  eligibility: z.object({
+    degrees: z.array(z.string().trim().min(1).max(120)).max(50).default([]),
+    branches: z.array(z.string().trim().min(1).max(120)).max(50).default([]),
+    minCGPA: z.number().min(0).max(10).optional(),
+  }).optional(),
   openings: z.number().int().positive().max(1000).default(1),
   deadline: z.coerce.date(),
   startDate: z.coerce.date().optional(),

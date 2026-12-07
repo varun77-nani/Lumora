@@ -92,7 +92,7 @@ export async function upload(
     if (type === "resume") {
       await StudentProfile.updateOne(
         { userId: ownerId },
-        { $set: { resumeDocumentId: document._id, resumeAnalysisStatus: "pending" } },
+        { $set: { resumeDocumentId: document._id, resumeAnalysisStatus: "pending", ignoredResumeSkills: [] }, $unset: { resumeParsed: 1 } },
       );
     }
 
@@ -133,7 +133,7 @@ export async function listMine(ownerId: string) {
 
 export async function getDownloadUrl(documentId: string, userId: string, role: Role) {
   const document = await Document.findById(documentId)
-    .select("+url ownerId ownerRole type publicId originalName relatedEntity");
+    .select("+url ownerId ownerRole type publicId originalName mimeType relatedEntity");
   if (!document) throw new AppError(404, "Document not found");
   if (document.type === "resume" && document.mimeType !== "application/pdf") {
     throw new AppError(422, "Only PDF resumes can be downloaded");
