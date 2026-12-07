@@ -34,6 +34,7 @@ SECTION_NAMES = {
     "certifications": "certifications", "certificates": "certifications",
     "skills": "skills", "technical skills": "skills", "soft skills": "skills", "technologies": "skills",
     "interests": "interests", "areas of interest": "interests",
+    "achievements": "achievements", "awards": "achievements", "honors and awards": "achievements",
 }
 
 
@@ -168,7 +169,7 @@ def _parse_text(text: str) -> ParsedResume:
         degree = re.search(r"\b(?:B\.?Tech|B\.?E\.?|B\.?Sc\.?|M\.?Tech|M\.?Sc\.?|MBA|MCA|Bachelor of (?:Technology|Engineering|Science)|Master of (?:Technology|Engineering|Science))\b", line, re.I)
         branch = re.search(r"\b(?:in|speciali[sz]ation)\s+([A-Za-z][A-Za-z &/-]{1,100})(?=\s*[,|;]|\s*$)", line[degree.end():], re.I) if degree else None
         year = re.search(r"\b(?:graduation|graduated|graduating)\s*(?:year)?\s*[:\-]?\s*((?:19|20)\d{2})\b", line, re.I)
-        grade = re.search(r"\b(?:CGPA|GPA|percentage)\s*[:\-]?\s*[\d.]+%?", line, re.I)
+        grade = re.search(r"\b(?:CGPA|GPA|percentage)\s*[:\-]?\s*[\d.]+(?:\s*/\s*10|%)?", line, re.I)
         education.append(EducationItem(
             institution=_labeled_value(line, "institution|college|university"),
             degree=_labeled_value(line, "degree") or (degree.group(0) if degree else None),
@@ -185,6 +186,7 @@ def _parse_text(text: str) -> ParsedResume:
         professional_summary="\n".join(sections.get("summary", []))[:4000] or None,
         skills=skills,
         interests=list(dict.fromkeys(interests))[:50],
+        achievements=sections.get("achievements", [])[:30],
         education=education,
         experience=[ExperienceItem(
             company=_labeled_value(line, "company|organization|organisation|employer"),

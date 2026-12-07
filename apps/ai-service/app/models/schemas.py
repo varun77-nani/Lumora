@@ -43,6 +43,7 @@ class ParsedResume(BaseModel):
     professional_summary: str | None = None
     skills: list[str] = Field(default_factory=list)
     interests: list[str] = Field(default_factory=list, max_length=50)
+    achievements: list[str] = Field(default_factory=list, max_length=30)
     education: list[EducationItem] = Field(default_factory=list)
     experience: list[ExperienceItem] = Field(default_factory=list)
     projects: list[ProjectItem] = Field(default_factory=list)

@@ -11,7 +11,7 @@ export interface InternshipDocument extends Document {
   stipendAmount?: number;
   requiredSkills: string[];
   preferredSkills: string[];
-  eligibility?: { degrees: string[]; branches: string[]; minCGPA?: number };
+  eligibility?: { degrees: string[]; branches: string[]; minCGPA?: number; graduationYears?: number[] };
   openings: number;
   deadline: Date;
   startDate?: Date;
@@ -35,6 +35,7 @@ const internshipSchema = new Schema<InternshipDocument>(
         degrees: { type: [String], default: [] },
         branches: { type: [String], default: [] },
         minCGPA: { type: Number, min: 0, max: 10 },
+        graduationYears: { type: [{ type: Number, min: 2000, max: 2100 }], default: [] },
       }, { _id: false }),
       default: undefined,
     },

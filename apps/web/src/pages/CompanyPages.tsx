@@ -15,7 +15,7 @@ interface Internship {
   durationMonths?: number;
   stipendAmount?: number;
   requiredSkills: string[];
-  eligibility?: { degrees?: string[]; branches?: string[]; minCGPA?: number };
+  eligibility?: { degrees?: string[]; branches?: string[]; minCGPA?: number; graduationYears?: number[] };
   status: string;
   deadline: string;
 }
@@ -30,7 +30,7 @@ interface InternshipFormInput {
   stipendAmount?: number | null;
   deadline?: string;
   requiredSkills: string[];
-  eligibility: { degrees: string[]; branches: string[]; minCGPA?: number };
+  eligibility: { degrees: string[]; branches: string[]; minCGPA?: number; graduationYears: number[] };
 }
 
 interface CompanyApplication {
@@ -255,6 +255,7 @@ export function CompanyInternshipsPage() {
         degrees: String(form.get("degrees") ?? "").split(",").map((value) => value.trim()).filter(Boolean),
         branches: String(form.get("branches") ?? "").split(",").map((value) => value.trim()).filter(Boolean),
         minCGPA: minCGPA ? Number(minCGPA) : undefined,
+        graduationYears: String(form.get("graduationYears") ?? "").split(",").map((value) => value.trim()).filter(Boolean).map(Number),
       },
     } });
   }
@@ -327,6 +328,7 @@ export function CompanyInternshipsPage() {
           <label>Eligible degrees, comma-separated (optional)<input name="degrees" defaultValue={editing?.eligibility?.degrees?.join(", ") ?? ""} placeholder="e.g. B.Tech, B.Sc" /></label>
           <label>Eligible branches, comma-separated (optional)<input name="branches" defaultValue={editing?.eligibility?.branches?.join(", ") ?? ""} /></label>
           <label>Minimum CGPA on a 10-point scale (optional)<input name="minCGPA" type="number" min={0} max={10} step="any" defaultValue={editing?.eligibility?.minCGPA ?? ""} /></label>
+          <label>Eligible graduation years, comma-separated (optional)<input name="graduationYears" defaultValue={editing?.eligibility?.graduationYears?.join(", ") ?? ""} placeholder="e.g. 2027, 2028" /></label>
           <p className="muted">Branch names are matched exactly, ignoring case. Students with a different profile branch or a CGPA below the minimum will not receive this recommendation.</p>
           <label>Application deadline<input name="deadline" type="date" min={editing ? undefined : new Date().toISOString().slice(0, 10)} defaultValue={editing?.deadline.slice(0, 10)} required /></label>
           {error && <p className="error-message" role="alert">{error}</p>}

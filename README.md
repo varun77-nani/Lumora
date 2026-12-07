@@ -159,21 +159,29 @@ Students should review all results. The existing confidence value reflects rule
 skill coverage, not model confidence. Unreadable PDFs fail rather than producing
 an empty successful analysis. PDFs are limited to 10 MB and 20 pages.
 
-Recommendations are recalculated from published, unexpired internships and the
-student's current profile and extracted skills. Already-applied roles are
-excluded. Required skills, preferred skills, interests, experience/project/certification
-terms, and explicit location/work-arrangement preferences are weighted 55, 15,
-15, 10, 5 and 5 respectively; a manually entered degree is compared against
-optional company-specified degrees with weight 15. Unavailable dimensions are omitted and the
-remaining weights normalized. Scores are heuristic and not hiring decisions.
-Companies may also specify eligible branches and a minimum CGPA on a 10-point
-scale. Listings are excluded for a known manual branch mismatch or CGPA below
-the minimum; missing information is reported rather than treated as ineligible.
-Degree equivalence uses limited normalization and should be verified. Resume-only
-degrees are unverified and do not filter listings or affect scores. The current
-query considers the 100 most recent listings; duration and stipend preferences
-are not represented in matching. Matches are not persisted; refreshing
-recomputes them.
+Recommendations use current published, unexpired, unapplied listings and the
+student's completed resume analysis plus their profile. Excluded resume skills
+and common aliases are removed, while manually entered skills remain included.
+Listings are sent to the existing matching service in batches of 100; matches
+are not persisted and Refresh recomputes them independently of search filters.
+An invalid or inconsistent service response is reported as an error.
+
+The heuristic allocates up to 40 weight to required/preferred skills, 20 to
+education, 15 to projects/experience/achievements, 10 to interests, 5 to
+certifications and 10 to location/work-arrangement preferences. Missing
+dimensions are omitted and remaining weights normalized; no comparable data
+produces a zero score. Scores are not hiring decisions. Companies can specify
+degrees, branches, minimum CGPA (10-point scale), and graduation years.
+Recognized manual degree mismatches, branch mismatches, low CGPA and graduation
+years outside the specified list exclude a role. Resume-derived education is
+unverified: a match can contribute to scoring, but a mismatch or ambiguous
+grade scale requires review and does not by itself exclude a role. When extracted
+and manual education conflict, the extracted value is used for this comparison
+without changing the profile; verify the details before applying.
+Duration and stipend preferences are not represented in matching. Existing
+resumes must be uploaded again before newly supported achievement
+extraction is available. The AI service itself runs the rule-based matcher;
+there is no separate API-side matching fallback if that service is unavailable.
 
 ### Password recovery
 

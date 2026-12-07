@@ -30,7 +30,7 @@ test("analysis stores validated output only for the current owner's resume", asy
     updates.push({ filter, update });
   }) as never);
   t.mock.method(aiClient, "parseResume", async () => ({
-    skills: ["python"], interests: [], education: [], experience: [], projects: [], certifications: [],
+    skills: ["python"], interests: [], achievements: [], education: [], experience: [], projects: [], certifications: [],
     keywords: [], confidence: 0.1, analysis_version: "test", analysis_method: "rules", analysis_warnings: [],
   }));
   await processResume(job);

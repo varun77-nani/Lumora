@@ -16,7 +16,7 @@ interface Internship {
   durationMonths?: number;
   stipendAmount?: number;
   requiredSkills: string[];
-  eligibility?: { degrees?: string[]; branches?: string[]; minCGPA?: number };
+  eligibility?: { degrees?: string[]; branches?: string[]; minCGPA?: number; graduationYears?: number[] };
   deadline: string;
   createdAt?: string;
 }
@@ -28,11 +28,12 @@ interface Recommendation {
 }
 
 function InternshipEligibility({ eligibility }: { eligibility: Internship["eligibility"] }) {
-  if (!eligibility || (!eligibility.degrees?.length && !eligibility.branches?.length && eligibility.minCGPA == null)) return null;
+  if (!eligibility || (!eligibility.degrees?.length && !eligibility.branches?.length && !eligibility.graduationYears?.length && eligibility.minCGPA == null)) return null;
   return <div className="muted">
     {Boolean(eligibility.degrees?.length) && <p>Eligible degrees: {eligibility.degrees?.join(", ")}</p>}
     {Boolean(eligibility.branches?.length) && <p>Eligible branches: {eligibility.branches?.join(", ")}</p>}
     {eligibility.minCGPA != null && <p>Minimum CGPA: {eligibility.minCGPA}/10</p>}
+    {Boolean(eligibility.graduationYears?.length) && <p>Eligible graduation years: {eligibility.graduationYears?.join(", ")}</p>}
   </div>;
 }
 
@@ -64,8 +65,9 @@ export function StudentDashboard() {
     queryFn: () => apiRequest<Array<{ _id: string; status: string; internshipId?: { title: string } }>>("/allocations/me"),
   });
   const recommendations = useQuery({
-    queryKey: ["internship-recommendations"],
-    queryFn: () => apiRequest<Recommendation[]>("/internships/recommended"),
+    queryKey: ["internship-recommendations", user?.id],
+    queryFn: () => apiRequest<Recommendation[]>("/internships/recommended", { cache: "no-store" }),
+    enabled: Boolean(user?.id),
   });
   const notifications = useQuery({
     queryKey: ["notifications"],
@@ -242,6 +244,7 @@ export function StudentDashboard() {
 
 export function StudentInternshipsPage() {
   const queryClient = useQueryClient();
+  const { user } = useAppSelector((state) => state.auth);
   const [query, setQuery] = useState("");
   const [domain, setDomain] = useState("");
   const [location, setLocation] = useState("");
@@ -268,9 +271,22 @@ export function StudentInternshipsPage() {
     queryFn: () => apiRequest<Internship[]>(`/internships?${searchParams}`),
   });
   const recommendations = useQuery({
-    queryKey: ["internship-recommendations"],
-    queryFn: () => apiRequest<Recommendation[]>("/internships/recommended"),
+    queryKey: ["internship-recommendations", user?.id],
+    queryFn: () => apiRequest<Recommendation[]>("/internships/recommended", { cache: "no-store" }),
+    enabled: Boolean(user?.id),
   });
+  const profile = useQuery({
+    queryKey: ["student-profile", user?.id],
+    queryFn: () => apiRequest<StudentProfile>("/students/me"),
+    enabled: Boolean(user?.id),
+    refetchInterval: (query) =>
+      ["pending", "processing"].includes(query.state.data?.resumeAnalysisStatus ?? "") ? 3000 : false,
+  });
+  useEffect(() => {
+    if (profile.data?.resumeAnalysisStatus === "completed") {
+      void queryClient.invalidateQueries({ queryKey: ["internship-recommendations"] });
+    }
+  }, [profile.data?.resumeAnalysisStatus, profile.data?.resumeParsed?.parsedAt, queryClient]);
   const nextParams = new URLSearchParams(searchParams);
   nextParams.set("page", String(page + 1));
   const nextSearchParams = nextParams.toString();
@@ -317,8 +333,9 @@ export function StudentInternshipsPage() {
           </button>
         </div>
         <p className="muted">Matches use your profile and resume. Review the requirements before applying.</p>
-        {recommendations.isError && <p className="error-message" role="alert">Could not load recommendations. Try refreshing.</p>}
-        {!recommendations.isLoading && !recommendations.isError && !recommendations.data?.length && <p className="empty-state">No recommendations are available yet.</p>}
+        {recommendations.isLoading && <p className="muted" role="status">Loading recommendations…</p>}
+        {recommendations.isError && <p className="error-message" role="alert">Could not load recommendations: {recommendations.error instanceof Error ? recommendations.error.message : "Try refreshing."}</p>}
+        {!recommendations.isLoading && !recommendations.isError && !recommendations.data?.length && <p className="empty-state">No eligible, unapplied internships are available right now.</p>}
         <div className="card-list">
           {recommendations.data?.slice(0, 5).map(({ internship, companyName, match }) => (
             <article className="surface-card" key={internship._id}>
@@ -661,6 +678,7 @@ export function StudentProfilePage() {
                 ))}
               </div> : <p className="muted">None detected</p>}
               {!!profile.data.resumeParsed.interests?.length && <p><strong>Interests:</strong> {profile.data.resumeParsed.interests.join(", ")}</p>}
+              {!!profile.data.resumeParsed.achievements?.length && <p><strong>Achievements:</strong> {profile.data.resumeParsed.achievements.join("; ")}</p>}
               {(["education", "experience", "projects", "certifications"] as const).map((section) => {
                 const items = profile.data?.resumeParsed?.[section] ?? [];
                 return <div key={section}><h3>{section[0].toUpperCase() + section.slice(1)}</h3>

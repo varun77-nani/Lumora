@@ -53,6 +53,7 @@ export async function processResume(job: Pick<Job<ResumeAnalysisJob>, "data" | "
             professionalSummary: parsed.professional_summary,
             skills: parsed.skills,
             interests: parsed.interests,
+            achievements: parsed.achievements,
             education: parsed.education,
             experience: parsed.experience,
             projects: parsed.projects,

@@ -201,6 +201,7 @@ test("recommendations and skill gaps include parsed resume skills without duplic
       rationale: "match",
     }];
   });
+
   const skillGap = t.mock.method(aiClient, "skillGap", async (studentSkills) => {
     assert.deepEqual(studentSkills, ["TypeScript", "React"]);
     return { gaps: [], coverage_pct: 100 };
@@ -212,6 +213,107 @@ test("recommendations and skill gaps include parsed resume skills without duplic
   assert.equal(match.mock.callCount(), 1);
   assert.equal((await skillGapForStudent("student-id", "internship-id")).coverage_pct, 100);
   assert.equal(skillGap.mock.callCount(), 1);
+});
+
+test("recommendations batch all available listings, respect resume exclusions and reject invalid results", async (t) => {
+    process.env.LUMORA_MONGO_URI = "mongodb://localhost/test";
+    process.env.LUMORA_JWT_ACCESS_SECRET = "a".repeat(32);
+    process.env.LUMORA_JWT_REFRESH_SECRET = "b".repeat(32);
+    const { Internship } = await import("../src/modules/internships/model.js");
+    const { StudentProfile } = await import("../src/modules/students/model.js");
+    const { CompanyProfile } = await import("../src/modules/companies/model.js");
+    const { Application } = await import("../src/modules/applications/model.js");
+    const { aiClient } = await import("../src/integrations/aiClient.js");
+    const { recommendedForStudent } = await import("../src/modules/internships/service.js");
+    const profile = {
+      resumeAnalysisStatus: "completed", skills: [{ name: "NodeJS", level: "advanced" }],
+      ignoredResumeSkills: ["React.js", "node.js"], resumeParsed: {
+        skills: ["react", "node.js", "Python"], interests: ["Climate"],
+      },
+    };
+    const listings = Array.from({ length: 101 }, (_, i) => ({ _id: String(i), companyId: "company" }));
+    t.mock.method(StudentProfile, "findOne", ((filter: unknown) => {
+      assert.deepEqual(filter, { userId: "owner" });
+      return { lean: async () => profile };
+    }) as never);
+    t.mock.method(Internship, "find", (() => ({
+      sort: () => ({ lean: async () => listings }),
+    })) as never);
+    t.mock.method(Application, "find", (() => ({ select: () => ({ lean: async () => [] }) })) as never);
+    t.mock.method(CompanyProfile, "find", (() => ({ select: () => ({ lean: async () => [] }) })) as never);
+    let response: "valid" | "invalid" | "omitted" = "valid";
+    const match = t.mock.method(aiClient, "match", async (student, batch) => {
+      const skills = Reflect.get(student, "skills");
+      if (profile.resumeAnalysisStatus === "completed") {
+        assert.deepEqual(skills, [{ name: "NodeJS", level: "advanced" }, { name: "Python", level: "intermediate" }]);
+        assert.deepEqual(Reflect.get(student, "interests"), ["Climate"]);
+      } else {
+        assert.deepEqual(skills, [{ name: "NodeJS", level: "advanced" }]);
+      }
+      if (response === "invalid") return [{ internship_id: "unexpected", score: 0, matched_skills: [], missing_skills: [], rationale: "" }];
+      if (response === "omitted") return [];
+      return batch.map((item) => ({
+        internship_id: String(Reflect.get(item, "_id")), score: 50, matched_skills: [], missing_skills: [], rationale: "",
+      }));
+    });
+    assert.equal((await recommendedForStudent("owner")).length, 101);
+    assert.equal(match.mock.callCount(), 2);
+    profile.resumeAnalysisStatus = "failed";
+    assert.equal((await recommendedForStudent("owner")).length, 101);
+    response = "invalid";
+    await assert.rejects(recommendedForStudent("owner"), /inconsistent internship results/);
+    response = "omitted";
+    await assert.rejects(recommendedForStudent("owner"), /omitted an unrestricted internship/);
+});
+
+test("recommendation route uses the authenticated student and rejects other roles", async (t) => {
+  process.env.LUMORA_MONGO_URI = "mongodb://localhost/test";
+  process.env.LUMORA_JWT_ACCESS_SECRET = "a".repeat(32);
+  process.env.LUMORA_JWT_REFRESH_SECRET = "b".repeat(32);
+  const [{ default: express }, { default: jwt }, { createServer }, { internshipRouter }, { errorHandler },
+    { User }, { StudentProfile }, { Internship }, { CompanyProfile }, { Application }, { aiClient }] = await Promise.all([
+    import("express"), import("jsonwebtoken"), import("node:http"), import("../src/modules/internships/routes.js"),
+    import("../src/middleware/error.js"), import("../src/modules/users/model.js"), import("../src/modules/students/model.js"),
+    import("../src/modules/internships/model.js"), import("../src/modules/companies/model.js"),
+    import("../src/modules/applications/model.js"), import("../src/integrations/aiClient.js"),
+  ]);
+  const first = "000000000000000000000001";
+  const second = "000000000000000000000002";
+  t.mock.method(User, "findById", ((id: string) => ({
+    select: () => ({ lean: async () => ({
+      _id: id, email: "student@example.test", role: "student", roles: ["student", "company"], status: "active",
+    }) }),
+  })) as never);
+  t.mock.method(StudentProfile, "findOne", ((filter: { userId: string }) => ({
+    lean: async () => ({ skills: [{ name: filter.userId === first ? "Python" : "React", level: "intermediate" }] }),
+  })) as never);
+  t.mock.method(Internship, "find", (() => ({
+    sort: () => ({ lean: async () => [{ _id: "role", companyId: "company" }] }),
+  })) as never);
+  t.mock.method(Application, "find", (() => ({ select: () => ({ lean: async () => [] }) })) as never);
+  t.mock.method(CompanyProfile, "find", (() => ({ select: () => ({ lean: async () => [] }) })) as never);
+  t.mock.method(aiClient, "match", async (student) => [{
+    internship_id: "role", score: 100, matched_skills: [student.skills[0].name], missing_skills: [], rationale: "match",
+  }]);
+  const app = express();
+  app.use(internshipRouter);
+  app.use(errorHandler);
+  const server = createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const url = `http://127.0.0.1:${address.port}/recommended?userId=${second}`;
+  const token = (id: string, role: string) => jwt.sign({ role }, process.env.LUMORA_JWT_ACCESS_SECRET!, { subject: id });
+  const request = (id: string, role: string) => fetch(url, { headers: { authorization: `Bearer ${token(id, role)}` } });
+  const one = await request(first, "student");
+  assert.equal(one.status, 200);
+  assert.match(one.headers.get("cache-control") ?? "", /no-store/);
+  assert.deepEqual((await one.json() as { data: { match: { matched_skills: string[] } }[] }).data[0]?.match.matched_skills, ["Python"]);
+  const two = await request(second, "student");
+  assert.deepEqual((await two.json() as { data: { match: { matched_skills: string[] } }[] }).data[0]?.match.matched_skills, ["React"]);
+  assert.equal((await request(first, "company")).status, 403);
+  assert.equal((await fetch(url)).status, 401);
 });
 
 test("MongoDB filters the entire result set before pagination", { skip: !process.env.LUMORA_TEST_MONGO_URI }, async () => {
@@ -291,8 +393,7 @@ test("real MongoDB listings and AI service update recommendations when skills ch
     profile.cgpa = 8;
     await profile.save();
     const educationMismatch = await recommendedForStudent(String(userId));
-    assert.ok((educationMismatch[0]?.match?.score ?? 100) < 100);
-    assert.match(educationMismatch[0]?.match?.rationale ?? "", /does not match listed degrees/);
+    assert.equal(educationMismatch.length, 0);
     profile.degree = "B.Tech";
     await profile.save();
     const educationMatch = await recommendedForStudent(String(userId));

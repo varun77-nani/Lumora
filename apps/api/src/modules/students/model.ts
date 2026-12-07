@@ -28,6 +28,7 @@ export interface StudentProfileDocument extends Document {
     professionalSummary?: string | null;
     skills: string[];
     interests?: string[];
+    achievements?: string[];
     education: { institution?: string | null; degree?: string | null; branch?: string | null; year?: number | null; grade?: string | null; description?: string | null }[];
     experience: { company?: string | null; role?: string | null; duration?: string | null; summary?: string | null }[];
     projects: { name?: string | null; description?: string | null; technologies: string[] }[];
@@ -90,6 +91,7 @@ const studentProfileSchema = new Schema<StudentProfileDocument>(
       professionalSummary: String,
       skills: [String],
       interests: [String],
+      achievements: [String],
       education: [{ institution: String, degree: String, branch: String, year: Number, grade: String, description: String }],
       experience: [{ company: String, role: String, duration: String, summary: String }],
       projects: [{ name: String, description: String, technologies: [String] }],

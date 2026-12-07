@@ -49,6 +49,7 @@ internshipRouter.get(
   authenticate,
   authorizeRoles("student"),
   asyncHandler(async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
     res.json({ success: true, data: await service.recommendedForStudent(req.user!.id) });
   }),
 );

@@ -30,6 +30,7 @@ export interface StudentProfile {
     professionalSummary?: string | null;
     skills?: string[];
     interests?: string[];
+    achievements?: string[];
     education?: { description?: string | null }[];
     experience?: { summary?: string | null }[];
     projects?: { name?: string | null; description?: string | null; technologies?: string[] }[];

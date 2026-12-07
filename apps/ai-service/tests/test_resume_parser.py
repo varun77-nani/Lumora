@@ -77,6 +77,11 @@ class ResumeExtractionTests(unittest.TestCase):
         self.assertEqual(result.education[0].degree, "Bachelor of Technology")
         self.assertEqual(result.education[0].branch, "Computer Science")
 
+    def test_preserves_achievement_and_explicit_grade_scale(self):
+        result = _parse_text("Education\nCGPA: 8.5/10\nAwards\nHackathon winner")
+        self.assertEqual(result.education[0].grade, "CGPA: 8.5/10")
+        self.assertEqual(result.achievements, ["Hackathon winner"])
+
     def test_local_spacy_extracts_source_entities(self):
         text = "Jane Smith\nEducation\nStanford University\nExperience\nWorked at Microsoft\nCertifications\nMicrosoft certification in 2024"
         with patch.dict(os.environ, {"LUMORA_NLP_PROVIDER": "spacy", "LUMORA_NLP_MODEL": "en_core_web_sm"}):

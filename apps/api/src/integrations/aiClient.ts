@@ -56,6 +56,7 @@ const parsedResumeSchema = z.object({
   full_name: optionalText, email: optionalText, phone: optionalText, professional_summary: optionalText,
   skills: z.array(z.string().max(100)).max(200),
   interests: z.array(z.string().max(100)).max(50).default([]),
+  achievements: z.array(z.string().max(1000)).max(30).default([]),
   education: z.array(z.object({
     institution: optionalText, degree: optionalText, branch: optionalText,
     year: z.number().int().nullable().optional(), grade: optionalText, description: optionalText,
