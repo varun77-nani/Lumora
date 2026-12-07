@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { registerAccount } from "../features/auth/authSlice";
 import { AuthFrame } from "./LoginPage";
+import { PasswordInput } from "../components/PasswordInput";
 
 export function RegisterPage() {
   const dispatch = useAppDispatch();
@@ -46,9 +47,9 @@ export function RegisterPage() {
         <label>Full name<input name="name" autoComplete="name" minLength={2} maxLength={120} required /></label>
         <label>Email<input name="email" type="email" autoComplete="email" required /></label>
         <label>Password
-          <input
+          <PasswordInput
+            aria-label="Password"
             name="password"
-            type="password"
             autoComplete="new-password"
             value={password}
             onChange={(event) => {

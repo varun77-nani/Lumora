@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useAppSelector } from "../app/hooks";
 import { apiRequest } from "../lib/api";
+import { PasswordInput } from "../components/PasswordInput";
 
 export function SecurityPage() {
   const { user } = useAppSelector((state) => state.auth);
@@ -91,7 +92,7 @@ export function SecurityPage() {
           {!status.data.enabled && !setup && (
           <form className="form" onSubmit={startSetup}>
             <label>Current password
-              <input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={1} maxLength={128} required />
+              <PasswordInput aria-label="Current password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={1} maxLength={128} required />
             </label>
             <button className="button button-primary">Set up authenticator</button>
           </form>
@@ -112,7 +113,7 @@ export function SecurityPage() {
           {status.data.enabled && (
           <form className="form" onSubmit={(event) => { event.preventDefault(); disableSetup.mutate(); }}>
             <label>Current password
-              <input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={1} maxLength={128} required />
+              <PasswordInput aria-label="Current password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={1} maxLength={128} required />
             </label>
             <label>Authenticator code
               <input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} pattern="[0-9]{6}" maxLength={6} required />

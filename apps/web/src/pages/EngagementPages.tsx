@@ -279,6 +279,9 @@ export function ChatPage() {
         <div className="surface-card chat-panel">
           {!selectedId ? <p className="empty-state">Choose a conversation to view messages.</p> : (
             <>
+              <div className="chat-panel-heading">
+                <h2>{activeConversation?.title || activeConversation?.participants.filter((participant) => participant._id !== user?.id).map((participant) => participant.name).join(", ") || "Conversation"}</h2>
+              </div>
               <div className="message-list">
                 {messages.isLoading && <p className="muted">Loading messages…</p>}
                 {messages.data?.map((item) => (

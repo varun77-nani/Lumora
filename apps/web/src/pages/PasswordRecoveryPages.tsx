@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../lib/api";
 import { AuthFrame } from "./LoginPage";
+import { PasswordInput } from "../components/PasswordInput";
 
 export function ForgotPasswordPage() {
   const [busy, setBusy] = useState(false);
@@ -76,8 +77,8 @@ export function ResetPasswordPage() {
     </div> : <form className="form" onSubmit={submit}>
       {!validToken && <p className="error-message" role="alert">This reset link is invalid. Request a new link.</p>}
       {error && <p className="error-message" role="alert">{error}</p>}
-      <label>New password<input name="password" type="password" autoComplete="new-password" minLength={6} maxLength={128} required /></label>
-      <label>Confirm password<input name="confirm" type="password" autoComplete="new-password" minLength={6} maxLength={128} required /></label>
+      <label>New password<PasswordInput aria-label="New password" name="password" autoComplete="new-password" minLength={6} maxLength={128} required /></label>
+      <label>Confirm password<PasswordInput aria-label="Confirm password" name="confirm" autoComplete="new-password" minLength={6} maxLength={128} required /></label>
       <button className="button button-primary" disabled={busy || !validToken}>{busy ? "Please wait…" : "Reset password"}</button>
       <p className="form-note"><Link to="/forgot-password">Request another link</Link> · <Link to="/login">Back to sign in</Link></p>
     </form>}

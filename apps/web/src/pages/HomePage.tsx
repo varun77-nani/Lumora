@@ -43,10 +43,9 @@ export function HomePage() {
       <section className="landing-hero" id="workspace">
         <div className="landing-copy">
           <p className="landing-eyebrow"><span aria-hidden="true" /> Internship management, made clearer</p>
-          <h1>Make the leap from learning to <span>doing.</span></h1>
+          <h1>Build experience. Find your direction.</h1>
           <p className="landing-description">
-            Find opportunities, follow your applications, and stay organized
-            through the internship—all in one shared workspace.
+            Discover internships, connect with mentors, and keep your career journey moving.
           </p>
           <div className="landing-hero-actions">
             <Link className="button button-primary" to="/register">
@@ -78,41 +77,31 @@ export function HomePage() {
               <div className="preview-main">
                 <div className="preview-heading">
                   <div>
-                    <span className="preview-overline">YOUR WORKSPACE</span>
-                    <h2>Keep your next step in view</h2>
+                    <span className="preview-overline">STUDENT WORKSPACE</span>
+                    <h2>Your internship overview</h2>
                   </div>
-                  <span className="preview-date">Internship journey</span>
+                  <span className="preview-date">Overview</span>
                 </div>
-                <div className="preview-progress" aria-label="Discover, apply, and grow">
-                  <span className="preview-progress-step complete"><i /> Discover</span>
-                  <span className="preview-progress-line" />
-                  <span className="preview-progress-step current"><i /> Apply</span>
-                  <span className="preview-progress-line" />
-                  <span className="preview-progress-step"><i /> Grow</span>
+                <div className="preview-metrics">
+                  <div><span>Total applications</span><strong>—</strong></div>
+                  <div><span>In review</span><strong>—</strong></div>
+                  <div><span>Approved</span><strong>—</strong></div>
                 </div>
                 <div className="preview-panel">
                   <div className="preview-panel-heading">
                     <div>
-                      <span className="preview-overline">A CLEARER VIEW</span>
-                      <strong>Everything in one place</strong>
+                      <strong>Recent applications</strong>
                     </div>
-                    <Icon name="arrow" />
+                    <span className="preview-panel-link">View all</span>
                   </div>
-                  <div className="preview-row">
-                    <span className="preview-row-icon lavender"><Icon name="applications" /></span>
-                    <span><strong>Applications</strong><small>Know what’s in progress</small></span>
-                    <span className="preview-status">Track</span>
+                  <p className="preview-empty">Your applications will appear here once you apply.</p>
+                </div>
+                <div className="preview-panel">
+                  <div className="preview-panel-heading">
+                    <strong>Upcoming tasks</strong>
+                    <span className="preview-panel-link">Open tasks</span>
                   </div>
-                  <div className="preview-row">
-                    <span className="preview-row-icon green"><Icon name="tasks" /></span>
-                    <span><strong>Tasks &amp; milestones</strong><small>Keep work moving forward</small></span>
-                    <span className="preview-status">Plan</span>
-                  </div>
-                  <div className="preview-row">
-                    <span className="preview-row-icon amber"><Icon name="documents" /></span>
-                    <span><strong>Documents</strong><small>Keep important files close</small></span>
-                    <span className="preview-status">Ready</span>
-                  </div>
+                  <p className="preview-empty">No upcoming tasks.</p>
                 </div>
               </div>
             </div>

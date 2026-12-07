@@ -11,6 +11,7 @@ import {
   type TwoFactorChallenge,
 } from "../features/auth/authSlice";
 import { LogoMark } from "../components/LogoMark";
+import { PasswordInput } from "../components/PasswordInput";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { apiRequest } from "../lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "../lib/firebase";
@@ -156,7 +157,7 @@ export function LoginPage() {
         ) : (
           <>
             <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-            <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
+            <label>Password<PasswordInput aria-label="Password" name="password" autoComplete="current-password" required /></label>
             <p className="form-note"><Link to="/forgot-password">Forgot password?</Link></p>
           </>
         )}
@@ -216,11 +217,6 @@ export function AuthFrame({ title, subtitle, children }: {
             <h2>Make every step of your journey count.</h2>
             <p>Bring opportunities, applications, and internship progress into one clear place.</p>
           </div>
-          <ol className="auth-aside-steps">
-            <li><span>01</span> Discover opportunities</li>
-            <li><span>02</span> Keep applications moving</li>
-            <li><span>03</span> Build experience with confidence</li>
-          </ol>
         </aside>
         <section className="auth-card">
           <div className="auth-theme"><ThemeToggle /></div>
