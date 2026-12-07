@@ -1,3 +1,4 @@
+
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
@@ -5,52 +6,145 @@ import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { generateSync } from "otplib";
 
-test("mandatory authenticator enrollment, login and session revocation", {
-  skip: !process.env.LUMORA_TEST_MONGO_URI,
+test("authenticator enrollment, login and session revocation", {
+  skip: !process.env.LUMORA_MONGO_URI,
 }, async () => {
-  process.env.LUMORA_MONGO_URI = process.env.LUMORA_TEST_MONGO_URI;
-  process.env.LUMORA_JWT_ACCESS_SECRET = "test-access-secret-for-authentication-only";
-  process.env.LUMORA_JWT_REFRESH_SECRET = "test-refresh-secret-for-authentication-only";
+  const mongoUri = process.env.LUMORA_MONGO_URI!;
+
+  process.env.LUMORA_JWT_ACCESS_SECRET =
+    "test-access-secret-for-authentication-only";
+  process.env.LUMORA_JWT_REFRESH_SECRET =
+    "test-refresh-secret-for-authentication-only";
+
   const { User } = await import("../src/modules/users/model.js");
   const auth = await import("../src/modules/auth/service.js");
-  const dbName = `lumora_auth_test_${randomUUID().replace(/-/g, "")}`;
-  await mongoose.connect(process.env.LUMORA_TEST_MONGO_URI!, { dbName });
+
+  // Use an isolated temporary database in the same MongoDB cluster.
+  const dbName = `la_${randomUUID().replace(/-/g, "").slice(0, 24)}`;
+
+  await mongoose.connect(mongoUri, { dbName });
 
   try {
     const user = await User.create({
       name: "Test Student",
-      email: "student@example.test",
+      email: `student-${randomUUID()}@example.test`,
       passwordHash: await bcrypt.hash("test-password", 4),
       role: "student",
     });
-    const credentials = { email: user.email, password: "test-password" };
+
+    const credentials = {
+      email: user.email,
+      password: "test-password",
+    };
+
+    // First login returns a normal session before 2FA is enabled.
     const first = await auth.login(credentials);
-    assert.ok("twoFactorSetupRequired" in first);
-    const setup = await auth.beginTwoFactorEnrollment(first.challengeToken);
-    assert.match(setup.qrCodeDataUrl, /^data:image\/png;base64,/);
 
-    const previousStep = Math.floor(Date.now() / 30_000) * 30 - 30;
-    const enrollment = await auth.completeTwoFactorEnrollment(
-      first.challengeToken,
-      generateSync({ secret: setup.secret, epoch: previousStep }),
+    assert.ok(
+      "accessToken" in first && "refreshToken" in first,
+      "Expected a normal session before 2FA enrollment",
     );
+
+    // Start enrollment using the authenticated user's ID and password.
+    const setup = await auth.beginTwoFactorEnrollment(
+      user.id,
+      { password: credentials.password },
+    );
+
+    assert.match(
+      setup.qrCodeDataUrl,
+      /^data:image\/png;base64,/,
+    );
+
+    // Complete enrollment with a valid current TOTP code.
+    const enrollmentTime = Date.now();
+
+    const enrollmentCode = generateSync({
+      secret: setup.secret,
+      epoch: enrollmentTime,
+    });
+
+    const enrollment = await auth.completeTwoFactorEnrollment(
+      user.id,
+      "student",
+      enrollmentCode,
+    );
+
+    assert.equal(enrollment.enabled, true);
     assert.equal(enrollment.user.id, String(user._id));
+
+    // Reusing enrollment must fail.
+    await assert.rejects(() =>
+      auth.completeTwoFactorEnrollment(
+        user.id,
+        "student",
+        "000000",
+      ),
+    );
+
+    // Verify refresh token rotation.
     const refreshed = await auth.refresh(enrollment.refreshToken);
+
     assert.equal(refreshed.user.id, String(user._id));
-    await assert.rejects(() => auth.completeTwoFactorEnrollment(first.challengeToken, "000000"));
 
+    // Login after enrollment must require 2FA.
     const next = await auth.login(credentials);
-    assert.ok("twoFactorRequired" in next);
-    const code = generateSync({ secret: setup.secret });
-    const session = await auth.completeTwoFactorLogin(next.challengeToken, code);
-    assert.equal(session.user.id, String(user._id));
-    await assert.rejects(() => auth.completeTwoFactorLogin(next.challengeToken, code));
 
-    await User.updateOne({ _id: user._id }, { $inc: { credentialVersion: 1 } });
-    await assert.rejects(() => auth.refresh(session.refreshToken));
-    await assert.rejects(() => auth.completeTwoFactorLogin(next.challengeToken, code));
+    assert.ok(
+      "twoFactorRequired" in next,
+      "Expected subsequent login to require two-factor authentication",
+    );
+
+    // Wait until the next TOTP time window so the code is not replayed.
+    const nextStepAt =
+      (Math.floor(enrollmentTime / 30_000) + 1) * 30_000 + 100;
+
+    const waitTime = nextStepAt - Date.now();
+
+    if (waitTime > 0) {
+      await new Promise((resolve) => setTimeout(resolve, waitTime));
+    }
+
+    const loginCode = generateSync({
+      secret: setup.secret,
+    });
+
+    const session = await auth.completeTwoFactorLogin(
+      next.challengeToken,
+      loginCode,
+    );
+
+    assert.equal(session.user.id, String(user._id));
+
+    // Reusing the same login challenge/code must fail.
+    await assert.rejects(() =>
+      auth.completeTwoFactorLogin(
+        next.challengeToken,
+        loginCode,
+      ),
+    );
+
+    // Changing credentialVersion revokes existing sessions.
+    await User.updateOne(
+      { _id: user._id },
+      { $inc: { credentialVersion: 1 } },
+    );
+
+    await assert.rejects(() =>
+      auth.refresh(session.refreshToken),
+    );
+
+    await assert.rejects(() =>
+      auth.completeTwoFactorLogin(
+        next.challengeToken,
+        loginCode,
+      ),
+    );
   } finally {
-    await mongoose.connection.dropDatabase();
-    await mongoose.disconnect();
+    try {
+      await mongoose.connection.dropDatabase();
+    } finally {
+      await mongoose.disconnect();
+    }
   }
 });

@@ -35,6 +35,9 @@ export async function create(userId: string, input: CreateAllocation, role: "com
   if (input.startDate && input.endDate && input.endDate <= input.startDate) {
     throw new AppError(422, "End date must be after start date");
   }
+  if (await Allocation.exists({ applicationId: application._id })) {
+    throw new AppError(409, "This application has already been allocated");
+  }
 
   let mentorId: Types.ObjectId | undefined;
   if (input.mentorId) {

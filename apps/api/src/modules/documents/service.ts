@@ -153,10 +153,16 @@ export async function getDownloadUrl(documentId: string, userId: string, role: R
   }
   if (!allowed) throw new AppError(403, "You cannot access this document");
 
-  const fileExtension = document.mimeType === "application/pdf" ? ".pdf" : ".docx";
+  const originalExtension = document.originalName.toLowerCase().match(/\.(pdf|docx)$/)?.[1];
+  const fileExtension =
+    document.mimeType === "application/pdf" || originalExtension === "pdf"
+      ? ".pdf"
+      : ".docx";
   const fileName = sanitizeFileName(document.originalName, fileExtension);
   return {
     url: privateDownloadUrl(document.publicId, fileName),
+    fileName,
+    mimeType: fileExtension === ".pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     expiresInSeconds: 600,
   };
 }

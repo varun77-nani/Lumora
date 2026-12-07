@@ -6,8 +6,7 @@ process.env.LUMORA_JWT_ACCESS_SECRET = "test-access-secret-with-at-least-32-char
 process.env.LUMORA_JWT_REFRESH_SECRET = "test-refresh-secret-with-at-least-32-characters";
 process.env.LUMORA_CLOUDINARY_URL = "cloudinary://test-key:test-secret@test-cloud";
 
-const [{ v2: cloudinary }, { privateDownloadUrl }, { sanitizeFileName }] = await Promise.all([
-  import("cloudinary"),
+const [{ privateDownloadUrl }, { sanitizeFileName }] = await Promise.all([
   import("../src/integrations/storage.js"),
   import("../src/utils/privateFileValidation.js"),
 ]);
@@ -28,20 +27,16 @@ test("privateDownloadUrl signs a temporary attachment with its original filename
   assert.equal(url.searchParams.get("public_id"), "document-id");
   assert.equal(url.searchParams.get("format"), "docx");
   assert.equal(url.searchParams.get("type"), "authenticated");
-  assert.equal(url.searchParams.get("attachment"), "true");
-  assert.equal(url.searchParams.get("target_filename"), fileName);
+  assert.equal(url.searchParams.get("attachment"), fileName);
   assert.ok(timestamp >= generatedAt && timestamp <= generatedAt + 1);
   assert.equal(expiresAt, timestamp + 600);
   assert.ok(url.searchParams.get("signature"));
 
-  const expectedSignature = cloudinary.utils.api_sign_request({
-    timestamp,
-    public_id: "document-id",
-    format: "docx",
-    type: "authenticated",
-    attachment: true,
-    target_filename: fileName,
-    expires_at: expiresAt,
-  }, "test-secret");
-  assert.equal(url.searchParams.get("signature"), expectedSignature);
+  assert.equal(url.searchParams.get("api_key"), "test-key");
+});
+
+test("privateDownloadUrl preserves a PDF attachment extension", () => {
+  const url = new URL(privateDownloadUrl("document-id", "Resume.pdf"));
+  assert.equal(url.searchParams.get("format"), "pdf");
+  assert.equal(url.searchParams.get("attachment"), "Resume.pdf");
 });

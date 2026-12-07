@@ -15,10 +15,14 @@ import { ensureRoleProfile } from "../users/role-profile.service.js";
 import { approvedRolesFor } from "../users/roles.js";
 import { User } from "../users/model.js";
 import { AppError } from "../../utils/AppError.js";
+import { Internship } from "../internships/model.js";
+import { Application } from "../applications/model.js";
+import { Allocation } from "../allocations/model.js";
 
 export async function listUsers(options: {
   role?: string;
   status?: string;
+  search?: string;
   limit: number;
   skip: number;
 }) {
@@ -30,6 +34,13 @@ export async function listUsers(options: {
       { roles: options.role },
       { roles: { $exists: false }, role: options.role },
     ];
+  }
+  if (options.search) {
+    const escaped = options.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    filter.$and = [{ $or: [
+      { name: { $regex: escaped, $options: "i" } },
+      { email: { $regex: escaped, $options: "i" } },
+    ] }];
   }
   const users = await User.find(filter)
     .select("_id name email role roles status isVerified createdAt")
@@ -92,6 +103,64 @@ export async function listMentors(limit: number, skip: number) {
     .skip(skip)
     .limit(limit)
     .lean();
+}
+
+export async function listInternships(limit: number, skip: number) {
+  return Internship.find()
+    .populate("companyId", "companyName verificationStatus")
+    .sort({ createdAt: -1 })
+    .skip(skip)
+    .limit(limit)
+    .lean();
+}
+
+export async function updateInternshipStatus(
+  internshipId: string,
+  status: "draft" | "published" | "closed",
+) {
+  const internship = await Internship.findByIdAndUpdate(
+    internshipId,
+    { $set: { status } },
+    { new: true, runValidators: true },
+  ).lean();
+  if (!internship) throw new AppError(404, "Internship not found");
+  return internship;
+}
+
+export async function listApplications(limit: number, skip: number) {
+  return Application.find()
+    .populate("studentId", "name email")
+    .populate("internshipId", "title status")
+    .sort({ createdAt: -1 })
+    .skip(skip)
+    .limit(limit)
+    .lean();
+}
+
+export async function listAllocations(limit: number, skip: number) {
+  return Allocation.find()
+    .populate("studentId", "name email")
+    .populate("mentorId", "name email")
+    .populate("internshipId", "title")
+    .sort({ createdAt: -1 })
+    .skip(skip)
+    .limit(limit)
+    .lean();
+}
+
+export async function updateAllocationStatus(
+  allocationId: string,
+  status: "active" | "completed" | "terminated",
+) {
+  const update: Record<string, unknown> = { status };
+  if (status === "completed") update.endDate = new Date();
+  const allocation = await Allocation.findByIdAndUpdate(
+    allocationId,
+    { $set: update },
+    { new: true, runValidators: true },
+  ).lean();
+  if (!allocation) throw new AppError(404, "Allocation not found");
+  return allocation;
 }
 
 export async function assignMentorCompany(userId: string, companyId: string | null) {

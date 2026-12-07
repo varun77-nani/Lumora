@@ -90,8 +90,24 @@ export function DocumentsPage() {
   async function download(documentId: string) {
     setError("");
     try {
-      const { url } = await apiRequest<{ url: string }>(`/documents/${documentId}/download`);
-      window.location.assign(url);
+      const result = await apiRequest<{ url: string; fileName: string; mimeType: string }>(
+        `/documents/${documentId}/download`,
+      );
+      try {
+        const response = await fetch(result.url, { credentials: "omit" });
+        if (!response.ok) throw new Error(`Download failed (${response.status})`);
+        const blob = await response.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = objectUrl;
+        anchor.download = result.fileName;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(objectUrl);
+      } catch {
+        window.location.assign(result.url);
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not download file.");
     }

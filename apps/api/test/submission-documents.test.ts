@@ -164,6 +164,11 @@ test("DOCX attachments must match the private document signature checks", async 
 });
 
 test.after(async () => {
-  await closeNotificationQueue();
-  if (redis.status !== "wait") redis.disconnect();
+  await closeNotificationQueue().catch(() => undefined);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  if (redis.status === "ready" || redis.status === "connecting") {
+    await redis.quit().catch(() => redis.disconnect());
+  } else if (redis.status !== "wait" && redis.status !== "end") {
+    redis.disconnect();
+  }
 });

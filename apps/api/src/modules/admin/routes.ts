@@ -13,6 +13,7 @@ const listQuerySchema = z.object({
   skip: z.coerce.number().int().min(0).default(0),
   role: z.enum(["student", "company", "mentor", "admin"]).optional(),
   status: z.enum(["active", "suspended"]).optional(),
+  search: z.string().trim().max(120).optional(),
 });
 
 export const adminRouter = Router();
@@ -152,5 +153,53 @@ adminRouter.patch(
       req.body.companyId,
     );
     res.json({ success: true, data: mentor });
+  }),
+);
+
+adminRouter.get(
+  "/internships",
+  asyncHandler(async (req, res) => {
+    const query = parseQuery(listQuerySchema.pick({ limit: true, skip: true }), req.query);
+    res.json({ success: true, data: await service.listInternships(query.limit, query.skip) });
+  }),
+);
+
+adminRouter.patch(
+  "/internships/:id/status",
+  validateBody(z.object({ status: z.enum(["draft", "published", "closed"]) })),
+  asyncHandler(async (req, res) => {
+    const internship = await service.updateInternshipStatus(
+      requireObjectId(req.params.id, "internship"),
+      req.body.status,
+    );
+    res.json({ success: true, data: internship });
+  }),
+);
+
+adminRouter.get(
+  "/applications",
+  asyncHandler(async (req, res) => {
+    const query = parseQuery(listQuerySchema.pick({ limit: true, skip: true }), req.query);
+    res.json({ success: true, data: await service.listApplications(query.limit, query.skip) });
+  }),
+);
+
+adminRouter.get(
+  "/allocations",
+  asyncHandler(async (req, res) => {
+    const query = parseQuery(listQuerySchema.pick({ limit: true, skip: true }), req.query);
+    res.json({ success: true, data: await service.listAllocations(query.limit, query.skip) });
+  }),
+);
+
+adminRouter.patch(
+  "/allocations/:id/status",
+  validateBody(z.object({ status: z.enum(["active", "completed", "terminated"]) })),
+  asyncHandler(async (req, res) => {
+    const allocation = await service.updateAllocationStatus(
+      requireObjectId(req.params.id, "allocation"),
+      req.body.status,
+    );
+    res.json({ success: true, data: allocation });
   }),
 );

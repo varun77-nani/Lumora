@@ -1,6 +1,5 @@
 import { v2 as cloudinary } from "cloudinary";
 import { extname } from "node:path";
-import { stringify } from "node:querystring";
 import { config } from "../config/env.js";
 import { AppError } from "../utils/AppError.js";
 
@@ -63,20 +62,12 @@ export function privateDownloadUrl(publicId: string, fileName: string): string {
   }
 
   const timestamp = Math.floor(Date.now() / 1000);
-  const params = cloudinary.utils.sign_request({
-    timestamp,
-    public_id: publicId,
-    format,
+  return cloudinary.utils.private_download_url(publicId, format, {
+    resource_type: "raw",
     type: "authenticated",
-    attachment: true,
-    target_filename: fileName,
+    attachment: fileName as never,
     expires_at: timestamp + 600,
   });
-  const downloadEndpoint = cloudinary.utils.api_url("download", {
-    resource_type: "raw",
-  });
-
-  return `${downloadEndpoint}?${stringify(params)}`;
 }
 
 export async function deletePrivateAsset(publicId: string): Promise<void> {

@@ -133,6 +133,8 @@ export function AdminDashboard() {
   const [roleToRevoke, setRoleToRevoke] = useState<Record<string, PublicRole | "">>({});
   const [revokeReason, setRevokeReason] = useState<Record<string, string>>({});
   const [auditUserId, setAuditUserId] = useState<string | null>(null);
+  const [userSearch, setUserSearch] = useState("");
+  const [userPage, setUserPage] = useState(0);
   const analytics = useQuery({
     queryKey: ["admin-analytics"],
     queryFn: () => apiRequest<{
@@ -148,8 +150,10 @@ export function AdminDashboard() {
     }>("/analytics/admin"),
   });
   const users = useQuery({
-    queryKey: ["admin-users"],
-    queryFn: () => apiRequest<AdminUser[]>("/admin/users?limit=100"),
+    queryKey: ["admin-users", userSearch, userPage],
+    queryFn: () => apiRequest<AdminUser[]>(
+      `/admin/users?limit=25&skip=${userPage * 25}${userSearch ? `&search=${encodeURIComponent(userSearch)}` : ""}`,
+    ),
   });
   const roleRequests = useQuery({
     queryKey: ["admin-role-requests"],
@@ -167,6 +171,18 @@ export function AdminDashboard() {
   const mentors = useQuery({
     queryKey: ["admin-mentors"],
     queryFn: () => apiRequest<AdminMentor[]>("/admin/mentors?limit=100"),
+  });
+  const internships = useQuery({
+    queryKey: ["admin-internships"],
+    queryFn: () => apiRequest<AdminInternship[]>("/admin/internships?limit=100"),
+  });
+  const applications = useQuery({
+    queryKey: ["admin-applications"],
+    queryFn: () => apiRequest<AdminApplication[]>("/admin/applications?limit=100"),
+  });
+  const allocations = useQuery({
+    queryKey: ["admin-allocations"],
+    queryFn: () => apiRequest<AdminAllocation[]>("/admin/allocations?limit=100"),
   });
   const reviewRoleRequest = useMutation({
     mutationFn: ({ id, decision }: { id: string; decision: "approved" | "rejected" }) =>
@@ -240,6 +256,37 @@ export function AdminDashboard() {
     { icon: "attendance", label: "Active interns", value: analytics.data?.activeAllocations ?? "—", note: "Current placements" },
   ];
 
+  const updateInternshipStatus = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: "draft" | "published" | "closed" }) =>
+      apiRequest(`/admin/internships/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-internships"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-analytics"] }),
+      ]);
+      setError("");
+    },
+    onError: (reason) => setError(reason instanceof Error ? reason.message : "Could not update internship."),
+  });
+
+  const updateAllocationStatus = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: "active" | "completed" | "terminated" }) =>
+      apiRequest(`/admin/allocations/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-allocations"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-analytics"] }),
+      ]);
+      setError("");
+    },
+    onError: (reason) => setError(reason instanceof Error ? reason.message : "Could not update allocation."),
+  });
   return (
     <section className="page-section role-dashboard admin-dashboard">
       <header className="page-heading dashboard-hero">
@@ -265,16 +312,29 @@ export function AdminDashboard() {
       </div>
       <article className="surface-card admin-table-card">
         <h2>User access</h2>
+        <div className="search-form">
+          <input
+            value={userSearch}
+            onChange={(event) => { setUserSearch(event.target.value); setUserPage(0); }}
+            placeholder="Search name or email"
+            aria-label="Search users"
+          />
+        </div>
         <div className="table-scroll"><table>
           <thead><tr><th>Name</th><th>Email</th><th>Active role</th><th>Approved roles</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>{users.data?.map((item) => (
             <tr key={item._id}>
               <td>{item.name}</td><td>{item.email}</td><td>{item.role}</td><td>{item.roles.join(", ")}</td><td>{item.status}</td>
               <td>
-                {item.role !== "admin" && <button className="button button-quiet" onClick={() => updateStatus.mutate({
-                  id: item._id,
-                  status: item.status === "active" ? "suspended" : "active",
-                })}>
+                {item.role !== "admin" && <button className="button button-quiet" onClick={() => {
+                  const action = item.status === "active" ? "suspend" : "reactivate";
+                  if (window.confirm(`Are you sure you want to ${action} ${item.name}?`)) {
+                    updateStatus.mutate({
+                      id: item._id,
+                      status: item.status === "active" ? "suspended" : "active",
+                    });
+                  }
+                }}>
                   {item.status === "active" ? "Suspend" : "Reactivate"}
                 </button>}
                 {item.roles.some((role) => publicRoles.includes(role as PublicRole)) && (
@@ -311,7 +371,9 @@ export function AdminDashboard() {
                       onClick={() => {
                         const role = roleToRevoke[item._id];
                         const reason = (revokeReason[item._id] ?? "").trim();
-                        if (role) revokeRole.mutate({ id: item._id, role, reason });
+                        if (role && window.confirm(`Revoke the ${role} role from ${item.name}?`)) {
+                          revokeRole.mutate({ id: item._id, role, reason });
+                        }
                       }}
                     >
                       Revoke role
@@ -325,6 +387,22 @@ export function AdminDashboard() {
             </tr>
           ))}</tbody>
         </table></div>
+        <div className="button-row" style={{ marginTop: 12 }}>
+          <button
+            className="button button-secondary"
+            disabled={userPage === 0 || users.isLoading}
+            onClick={() => setUserPage((page) => Math.max(0, page - 1))}
+          >
+            Previous
+          </button>
+          <button
+            className="button button-secondary"
+            disabled={!users.data || users.data.length < 25 || users.isLoading}
+            onClick={() => setUserPage((page) => page + 1)}
+          >
+            Next
+          </button>
+        </div>
       </article>
       {auditUserId && (
         <article className="surface-card admin-table-card">
@@ -353,9 +431,17 @@ export function AdminDashboard() {
               <td>{new Date(request.createdAt).toLocaleDateString()}</td>
               <td>
                 <button className="button button-quiet" disabled={reviewRoleRequest.isPending}
-                  onClick={() => reviewRoleRequest.mutate({ id: request.id, decision: "approved" })}>Approve</button>
+                  onClick={() => {
+                    if (window.confirm(`Approve the ${request.role} role request for ${request.user.name}?`)) {
+                      reviewRoleRequest.mutate({ id: request.id, decision: "approved" });
+                    }
+                  }}>Approve</button>
                 <button className="button button-quiet" disabled={reviewRoleRequest.isPending}
-                  onClick={() => reviewRoleRequest.mutate({ id: request.id, decision: "rejected" })}>Reject</button>
+                  onClick={() => {
+                    if (window.confirm(`Reject the ${request.role} role request for ${request.user.name}?`)) {
+                      reviewRoleRequest.mutate({ id: request.id, decision: "rejected" });
+                    }
+                  }}>Reject</button>
               </td>
             </tr>
           ))}</tbody>
@@ -371,10 +457,16 @@ export function AdminDashboard() {
               <td>{item.userId?.name}<br /><span className="muted">{item.userId?.email}</span></td>
               <td><select aria-label={`Verification status for ${item.companyName}`}
                 value={item.verificationStatus}
-                onChange={(event) => updateVerification.mutate({
-                  id: item._id,
-                  verificationStatus: event.target.value,
-                })}>
+                onChange={(event) => {
+                  if (window.confirm(`Set ${item.companyName} to ${event.target.value}?`)) {
+                    updateVerification.mutate({
+                      id: item._id,
+                      verificationStatus: event.target.value,
+                    });
+                  } else {
+                    event.currentTarget.value = item.verificationStatus;
+                  }
+                }}>
                 <option value="pending">Pending</option><option value="verified">Verified</option><option value="rejected">Rejected</option>
               </select></td>
             </tr>
@@ -402,6 +494,94 @@ export function AdminDashboard() {
             </tr>
           ))}</tbody>
         </table></div>
+      </article>
+      <article className="surface-card admin-table-card">
+        <h2>Internship management</h2>
+        {internships.isLoading && <p>Loading internships…</p>}
+        {internships.isError && <p className="error-message" role="alert">Could not load internships.</p>}
+        <div className="table-scroll"><table>
+          <thead><tr><th>Title</th><th>Company</th><th>Status</th><th>Deadline</th><th>Action</th></tr></thead>
+          <tbody>{internships.data?.map((item) => (
+            <tr key={item._id}>
+              <td>{item.title}</td>
+              <td>{item.companyId?.companyName ?? "—"}</td>
+              <td>{item.status}</td>
+              <td>{new Date(item.deadline).toLocaleDateString()}</td>
+              <td>
+                <select
+                  aria-label={`Status for ${item.title}`}
+                  value={item.status}
+                  onChange={(event) => {
+                    const status = event.target.value as "draft" | "published" | "closed";
+                    if (window.confirm(`Set "${item.title}" to ${status}?`)) {
+                      updateInternshipStatus.mutate({ id: item._id, status });
+                    } else {
+                      event.currentTarget.value = item.status;
+                    }
+                  }}
+                >
+                  <option value="draft">Draft</option>
+                  <option value="published">Published</option>
+                  <option value="closed">Closed</option>
+                </select>
+              </td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+        {internships.data?.length === 0 && <p className="muted">No internships found.</p>}
+      </article>
+      <article className="surface-card admin-table-card">
+        <h2>Application overview</h2>
+        {applications.isLoading && <p>Loading applications…</p>}
+        {applications.isError && <p className="error-message" role="alert">Could not load applications.</p>}
+        <div className="table-scroll"><table>
+          <thead><tr><th>Student</th><th>Email</th><th>Internship</th><th>Status</th><th>Applied</th></tr></thead>
+          <tbody>{applications.data?.map((item) => (
+            <tr key={item._id}>
+              <td>{item.studentId?.name ?? "—"}</td>
+              <td>{item.studentId?.email ?? "—"}</td>
+              <td>{item.internshipId?.title ?? "—"}</td>
+              <td>{item.status}</td>
+              <td>{new Date(item.createdAt).toLocaleDateString()}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+        {applications.data?.length === 0 && <p className="muted">No applications found.</p>}
+      </article>
+      <article className="surface-card admin-table-card">
+        <h2>Allocation management</h2>
+        {allocations.isLoading && <p>Loading allocations…</p>}
+        {allocations.isError && <p className="error-message" role="alert">Could not load allocations.</p>}
+        <div className="table-scroll"><table>
+          <thead><tr><th>Student</th><th>Internship</th><th>Mentor</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>{allocations.data?.map((item) => (
+            <tr key={item._id}>
+              <td>{item.studentId?.name ?? "—"}<br /><span className="muted">{item.studentId?.email ?? ""}</span></td>
+              <td>{item.internshipId?.title ?? "—"}</td>
+              <td>{item.mentorId?.name ?? "Unassigned"}</td>
+              <td>{item.status}</td>
+              <td>
+                <select
+                  aria-label={`Allocation status for ${item.studentId?.name ?? "student"}`}
+                  value={item.status}
+                  onChange={(event) => {
+                    const status = event.target.value as "active" | "completed" | "terminated";
+                    if (window.confirm(`Set this allocation to ${status}?`)) {
+                      updateAllocationStatus.mutate({ id: item._id, status });
+                    } else {
+                      event.currentTarget.value = item.status;
+                    }
+                  }}
+                >
+                  <option value="active">Active</option>
+                  <option value="completed">Completed</option>
+                  <option value="terminated">Terminated</option>
+                </select>
+              </td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+        {allocations.data?.length === 0 && <p className="muted">No allocations found.</p>}
       </article>
     </section>
   );
@@ -445,4 +625,28 @@ function DashboardMetric({ icon, label, value, note }: {
       <span className="metric-icon"><Icon name={icon} /></span>
     </article>
   );
+}
+
+interface AdminInternship {
+  _id: string;
+  title: string;
+  status: "draft" | "published" | "closed";
+  deadline: string;
+  companyId?: { companyName: string };
+}
+
+interface AdminApplication {
+  _id: string;
+  status: string;
+  createdAt: string;
+  studentId?: { name: string; email: string };
+  internshipId?: { title: string };
+}
+
+interface AdminAllocation {
+  _id: string;
+  status: "active" | "completed" | "terminated";
+  studentId?: { name: string; email: string };
+  mentorId?: { name: string; email: string };
+  internshipId?: { title: string };
 }
