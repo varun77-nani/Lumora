@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@9.10.0",
   "scripts": {
-    "dev": "corepack pnpm --parallel --filter @lumora/api --filter @lumora/web dev",
+    "dev": "pnpm --parallel --filter @lumora/api --filter @lumora/web dev",
     "build": "corepack pnpm -r build",
     "lint": "corepack pnpm -r lint",
     "typecheck": "corepack pnpm -r typecheck",
