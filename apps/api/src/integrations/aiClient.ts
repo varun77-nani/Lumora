@@ -22,7 +22,21 @@ async function post<T>(path: string, payload: unknown, schema: z.ZodType<T>): Pr
   }
 
   if (!response.ok) {
-    const detail = response.status === 401 ? "AI service rejected the API credentials" : "AI service request failed";
+    let detail = response.status === 401 ? "AI service rejected the API credentials" : "AI service request failed";
+    if (path === "/ai/parse-resume" && (response.status === 422 || response.status === 413 || response.status === 503)) {
+      const body: unknown = await response.json().catch(() => null);
+      const knownErrors = [
+        "Could not retrieve resume", "Resume URL host is not allowed",
+        "Private resume access was rejected by storage", "Private resume was not found in storage",
+        "Private resume retrieval timed out", "Invalid NLP provider configuration",
+        "Password-protected resumes cannot be analyzed", "Resume exceeds the 20 page limit",
+        "Scanned resume page is too large to analyze", "Scanned resume could not be read; OCR is unavailable or failed",
+        "Resume PDF is malformed or unreadable", "No readable text was found in the resume",
+        "Resume must be a PDF file", "Resume exceeds the 10 MB limit",
+      ];
+      const parsed = z.object({ detail: z.string() }).safeParse(body);
+      if (parsed.success && knownErrors.includes(parsed.data.detail)) detail = parsed.data.detail;
+    }
     throw new AppError(502, detail);
   }
   let body: unknown;
@@ -41,6 +55,7 @@ const optionalText = z.string().max(4000).nullable().optional();
 const parsedResumeSchema = z.object({
   full_name: optionalText, email: optionalText, phone: optionalText, professional_summary: optionalText,
   skills: z.array(z.string().max(100)).max(200),
+  interests: z.array(z.string().max(100)).max(50).default([]),
   education: z.array(z.object({
     institution: optionalText, degree: optionalText, branch: optionalText,
     year: z.number().int().nullable().optional(), grade: optionalText, description: optionalText,

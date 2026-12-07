@@ -30,7 +30,7 @@ test("analysis stores validated output only for the current owner's resume", asy
     updates.push({ filter, update });
   }) as never);
   t.mock.method(aiClient, "parseResume", async () => ({
-    skills: ["python"], education: [], experience: [], projects: [], certifications: [],
+    skills: ["python"], interests: [], education: [], experience: [], projects: [], certifications: [],
     keywords: [], confidence: 0.1, analysis_version: "test", analysis_method: "rules", analysis_warnings: [],
   }));
   await processResume(job);
@@ -55,7 +55,7 @@ test("final failure marks the current resume failed; replaced resumes are skippe
   await assert.rejects(processResume({ ...job, attemptsMade: 2 }), /unavailable/);
   assert.deepEqual(update.mock.calls[0]?.arguments, [
     { userId: "student-id", resumeDocumentId: "document-id" },
-    { $set: { resumeAnalysisStatus: "failed" } },
+    { $set: { resumeAnalysisStatus: "failed", resumeAnalysisError: "Resume analysis failed unexpectedly. Please retry." } },
   ]);
   current = false;
   await processResume(job);

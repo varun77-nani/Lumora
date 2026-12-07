@@ -65,7 +65,7 @@ export function privateDownloadUrl(publicId: string, fileName: string): string {
   return cloudinary.utils.private_download_url(publicId, format, {
     resource_type: "raw",
     type: "authenticated",
-    attachment: fileName as never,
+    attachment: true,
     expires_at: timestamp + 600,
   });
 }

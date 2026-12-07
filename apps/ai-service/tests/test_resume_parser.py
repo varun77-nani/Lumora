@@ -4,11 +4,32 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 import fitz
+import httpx
 
 from app.services.resume_parser import _allowed_hosts, _download, _extract_text, _parse_text, analyze_text
 
 
 class ResumeParserHostTests(unittest.IsolatedAsyncioTestCase):
+    async def test_signed_private_download_and_safe_redirect(self):
+        requests = []
+        def handler(request):
+            requests.append(request)
+            if request.url.host == "api.cloudinary.com":
+                return httpx.Response(302, headers={"location": "https://res.cloudinary.com/private"})
+            return httpx.Response(200, content=b"%PDF-synthetic")
+        original = httpx.AsyncClient
+        with patch("app.services.resume_parser.httpx.AsyncClient", side_effect=lambda **kwargs: original(transport=httpx.MockTransport(handler), **kwargs)):
+            self.assertEqual(await _download("https://api.cloudinary.com/raw/download?signature=synthetic"), b"%PDF-synthetic")
+        self.assertEqual([request.url.host for request in requests], ["api.cloudinary.com", "res.cloudinary.com"])
+
+    async def test_rejects_redirect_to_untrusted_host(self):
+        original = httpx.AsyncClient
+        transport = httpx.MockTransport(lambda request: httpx.Response(302, headers={"location": "https://evil.example/"}))
+        with patch("app.services.resume_parser.httpx.AsyncClient", side_effect=lambda **kwargs: original(transport=transport, **kwargs)):
+            with self.assertRaises(HTTPException) as raised:
+                await _download("https://api.cloudinary.com/raw/download")
+        self.assertEqual(raised.exception.status_code, 422)
+
     async def test_default_allowlist_includes_private_cloudinary_download_hosts(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(
@@ -31,6 +52,31 @@ class ResumeParserHostTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ResumeExtractionTests(unittest.TestCase):
+    @unittest.skipUnless(os.path.isfile(os.path.join(os.getenv("TESSDATA_PREFIX", ""), "eng.traineddata")), "English Tesseract data unavailable")
+    def test_extracts_scanned_pdf_with_ocr(self):
+        source = fitz.open()
+        page = source.new_page(width=612, height=792)
+        page.insert_text((60, 100), "SKILLS PYTHON REACT", fontsize=24)
+        image = page.get_pixmap(matrix=fitz.Matrix(2, 2))
+        scanned = fitz.open()
+        page = scanned.new_page(width=612, height=792)
+        page.insert_image(page.rect, stream=image.tobytes("png"))
+        text = _extract_text(scanned.tobytes()).upper()
+        source.close()
+        scanned.close()
+        self.assertIn("PYTHON", text)
+        self.assertIn("REACT", text)
+
+    def test_explicit_skills_and_interests_are_source_grounded(self):
+        result = _parse_text("Skills\nTechnical: Go, SQL\nSoft skills\nCommunication, teamwork\nInterests\nAccessibility, climate science")
+        self.assertEqual(result.skills, ["communication", "go", "sql", "teamwork"])
+        self.assertEqual(result.interests, ["Accessibility", "climate science"])
+
+    def test_degree_and_branch_from_same_line(self):
+        result = _parse_text("Education\nBachelor of Technology in Computer Science")
+        self.assertEqual(result.education[0].degree, "Bachelor of Technology")
+        self.assertEqual(result.education[0].branch, "Computer Science")
+
     def test_local_spacy_extracts_source_entities(self):
         text = "Jane Smith\nEducation\nStanford University\nExperience\nWorked at Microsoft\nCertifications\nMicrosoft certification in 2024"
         with patch.dict(os.environ, {"LUMORA_NLP_PROVIDER": "spacy", "LUMORA_NLP_MODEL": "en_core_web_sm"}):

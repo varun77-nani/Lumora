@@ -138,6 +138,13 @@ resume clears the previous extraction and exclusions. Text-based PDFs use
 PyMuPDF; image-only PDF pages use its Tesseract OCR support when available.
 The AI-service Docker image includes English Tesseract data. For local OCR,
 install Tesseract and set `TESSDATA_PREFIX` to its tessdata directory.
+The profile download passes through an authorized API endpoint, verifies the PDF
+signature and serves it using the saved filename. Cloudinary URLs remain signed
+and short-lived. Rebuild and restart the API, web and AI images after updating;
+an older running image does not acquire OCR or spaCy just because source changed.
+The profile shows safe failure reasons where available. For storage failures,
+check Cloudinary configuration and access to the stored authenticated raw asset;
+older assets retain their original Cloudinary public IDs.
 
 By default, extraction combines rules with the locally installed spaCy English
 NER model (`LUMORA_NLP_PROVIDER=spacy`, `LUMORA_NLP_MODEL=en_core_web_sm`).

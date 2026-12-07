@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { apiRequest } from "../lib/api";
+import { apiRequest, downloadPdf } from "../lib/api";
 import { useAppSelector } from "../app/hooks";
 import { Icon, type IconName } from "../components/Icon";
 import { StudentProfileForm, type StudentProfile } from "./StudentProfileForm";
@@ -611,9 +611,7 @@ export function StudentProfilePage() {
     setDownloadingResume(true);
     setDownloadError("");
     try {
-      const { url } = await apiRequest<{ url: string }>(`/documents/${documentId}/download`);
-      if (!url) throw new Error("The server did not return a download URL.");
-      window.location.assign(url);
+      await downloadPdf(`/documents/${documentId}/content`);
     } catch (reason) {
       setDownloadError(reason instanceof Error ? reason.message : "Could not download resume.");
     } finally {
@@ -638,10 +636,10 @@ export function StudentProfilePage() {
       {profile.data && (
         <div className="surface-card resume-analysis">
           <h2>Resume analysis</h2>
-          <p>Status: {profile.data.resumeAnalysisStatus || "No resume uploaded"}</p>
+          <p>Status: {profile.data.resumeAnalysisStatus ? profile.data.resumeAnalysisStatus[0].toUpperCase() + profile.data.resumeAnalysisStatus.slice(1) : "No resume uploaded"}</p>
           {["pending", "processing"].includes(profile.data.resumeAnalysisStatus ?? "") && <p className="muted" role="status">Analyzing your resume. This page will update automatically.</p>}
           {profile.data.resumeAnalysisStatus === "failed" && <>
-            <p className="error-message" role="alert">Analysis failed. Try again or upload a readable PDF.</p>
+            <p className="error-message" role="alert">{profile.data.resumeAnalysisError || "Analysis failed. Try again or upload a readable PDF."}</p>
             <button type="button" className="button button-secondary" disabled={retrying} onClick={() => void retryAnalysis()}>{retrying ? "Retrying…" : "Retry analysis"}</button>
           </>}
           {profile.data.resumeAnalysisStatus === "completed" && profile.data.resumeParsed && (
@@ -662,6 +660,7 @@ export function StudentProfilePage() {
                   </button>
                 ))}
               </div> : <p className="muted">None detected</p>}
+              {!!profile.data.resumeParsed.interests?.length && <p><strong>Interests:</strong> {profile.data.resumeParsed.interests.join(", ")}</p>}
               {(["education", "experience", "projects", "certifications"] as const).map((section) => {
                 const items = profile.data?.resumeParsed?.[section] ?? [];
                 return <div key={section}><h3>{section[0].toUpperCase() + section.slice(1)}</h3>

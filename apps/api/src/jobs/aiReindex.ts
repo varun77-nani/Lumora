@@ -5,6 +5,7 @@ import { aiClient } from "../integrations/aiClient.js";
 import { Document } from "../modules/documents/model.js";
 import { StudentProfile } from "../modules/students/model.js";
 import { randomUUID } from "node:crypto";
+import { AppError } from "../utils/AppError.js";
 
 interface ResumeAnalysisJob {
   documentId: string;
@@ -28,7 +29,7 @@ export async function processResume(job: Pick<Job<ResumeAnalysisJob>, "data" | "
   try {
     const profile = await StudentProfile.findOneAndUpdate(
       { userId: job.data.studentId, resumeDocumentId: job.data.documentId, resumeAnalysisStatus: { $in: ["pending", "processing"] } },
-      { $set: { resumeAnalysisStatus: "processing" } },
+      { $set: { resumeAnalysisStatus: "processing" }, $unset: { resumeAnalysisError: 1 } },
     ).select("_id");
     if (!profile) return;
     const document = await Document.findOne({
@@ -51,6 +52,7 @@ export async function processResume(job: Pick<Job<ResumeAnalysisJob>, "data" | "
             phone: parsed.phone,
             professionalSummary: parsed.professional_summary,
             skills: parsed.skills,
+            interests: parsed.interests,
             education: parsed.education,
             experience: parsed.experience,
             projects: parsed.projects,
@@ -71,7 +73,7 @@ export async function processResume(job: Pick<Job<ResumeAnalysisJob>, "data" | "
     if (job.attemptsMade + 1 >= maxAttempts) {
       await StudentProfile.updateOne(
         { userId: job.data.studentId, resumeDocumentId: job.data.documentId },
-        { $set: { resumeAnalysisStatus: "failed" } },
+        { $set: { resumeAnalysisStatus: "failed", resumeAnalysisError: error instanceof AppError ? error.message : "Resume analysis failed unexpectedly. Please retry." } },
       );
     }
     throw error;
@@ -84,8 +86,8 @@ export function startResumeAnalysisWorker(): Worker<ResumeAnalysisJob> {
     processResume,
     { connection: redis.duplicate() },
   );
-  worker.on("failed", (job) => {
-    console.error(`Resume analysis job ${job?.id ?? "unknown"} failed`);
+  worker.on("failed", (job, error) => {
+    console.error("Resume analysis failed", { jobId: job?.id, error: error instanceof AppError ? error.message : "Unexpected error" });
   });
   return worker;
 }

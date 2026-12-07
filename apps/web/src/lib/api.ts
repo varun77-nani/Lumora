@@ -74,11 +74,11 @@ async function refreshAccessToken(): Promise<boolean> {
   return refreshInFlight;
 }
 
-export async function apiRequest<T>(
+async function request(
   path: string,
   init: RequestInit = {},
   retry = true,
-): Promise<T> {
+): Promise<Response> {
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -93,9 +93,13 @@ export async function apiRequest<T>(
   });
 
   if (response.status === 401 && retry && path !== "/auth/refresh") {
-    if (await refreshAccessToken()) return apiRequest<T>(path, init, false);
+    if (await refreshAccessToken()) return request(path, init, false);
   }
+  return response;
+}
 
+export async function apiRequest<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
+  const response = await request(path, init, retry);
   if (response.status === 204) return undefined as T;
   const result = await readJson<{ success?: boolean; data?: T; message?: string }>(response);
   if (!result) {
@@ -110,6 +114,36 @@ export async function apiRequest<T>(
     throw new ApiError(result.message ?? "Request failed", response.status);
   }
   return result.data as T;
+}
+
+export async function downloadPdf(path: string): Promise<void> {
+  const response = await request(path, { cache: "no-store" });
+  if (!response.ok) {
+    const result = await readJson<{ message?: string }>(response);
+    throw new ApiError(result?.message ?? `Download failed (${response.status})`, response.status);
+  }
+  if (!response.headers.get("content-type")?.toLowerCase().startsWith("application/pdf")) {
+    throw new ApiError("The server did not return a PDF", 502);
+  }
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  let filename = /filename="([^"]+)"/i.exec(disposition)?.[1];
+  if (encoded) {
+    try {
+      filename = decodeURIComponent(encoded);
+    } catch {
+      throw new ApiError("The server returned an invalid filename", 502);
+    }
+  }
+  if (!filename || !filename.toLowerCase().endsWith(".pdf")) throw new ApiError("The server returned an invalid filename", 502);
+  const objectUrl = URL.createObjectURL(await response.blob());
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
 export interface AuthResult {

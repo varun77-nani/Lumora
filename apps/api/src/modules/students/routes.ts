@@ -47,7 +47,7 @@ studentRouter.post(
   asyncHandler(async (req, res) => {
     const profile = await StudentProfile.findOneAndUpdate(
       { userId: req.user!.id, resumeAnalysisStatus: "failed", resumeDocumentId: { $exists: true, $ne: null } },
-      { $set: { resumeAnalysisStatus: "pending" } },
+      { $set: { resumeAnalysisStatus: "pending" }, $unset: { resumeAnalysisError: 1 } },
       { new: true },
     ).select("resumeDocumentId");
     if (!profile?.resumeDocumentId) throw new AppError(409, "Only a failed resume analysis can be retried");
@@ -57,7 +57,7 @@ studentRouter.post(
     } catch {
       await StudentProfile.updateOne(
         { userId: req.user!.id, resumeDocumentId: profile.resumeDocumentId, resumeAnalysisStatus: "pending" },
-        { $set: { resumeAnalysisStatus: "failed" } },
+        { $set: { resumeAnalysisStatus: "failed", resumeAnalysisError: "Could not queue resume analysis. Please try again." } },
       );
       throw new AppError(503, "Could not queue resume analysis. Please try again.");
     }

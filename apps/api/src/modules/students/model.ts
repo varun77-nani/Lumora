@@ -20,12 +20,14 @@ export interface StudentProfileDocument extends Document {
   resumeUrl?: string;
   resumeDocumentId?: Types.ObjectId;
   resumeAnalysisStatus?: "pending" | "processing" | "completed" | "failed";
+  resumeAnalysisError?: string;
   resumeParsed?: {
     fullName?: string | null;
     email?: string | null;
     phone?: string | null;
     professionalSummary?: string | null;
     skills: string[];
+    interests?: string[];
     education: { institution?: string | null; degree?: string | null; branch?: string | null; year?: number | null; grade?: string | null; description?: string | null }[];
     experience: { company?: string | null; role?: string | null; duration?: string | null; summary?: string | null }[];
     projects: { name?: string | null; description?: string | null; technologies: string[] }[];
@@ -80,12 +82,14 @@ const studentProfileSchema = new Schema<StudentProfileDocument>(
     resumeUrl: String,
     resumeDocumentId: { type: Schema.Types.ObjectId, ref: "Document" },
     resumeAnalysisStatus: { type: String, enum: ["pending", "processing", "completed", "failed"] },
+    resumeAnalysisError: { type: String, maxlength: 500 },
     resumeParsed: {
       fullName: String,
       email: String,
       phone: String,
       professionalSummary: String,
       skills: [String],
+      interests: [String],
       education: [{ institution: String, degree: String, branch: String, year: Number, grade: String, description: String }],
       experience: [{ company: String, role: String, duration: String, summary: String }],
       projects: [{ name: String, description: String, technologies: [String] }],

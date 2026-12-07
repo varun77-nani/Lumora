@@ -32,7 +32,7 @@ export function sanitizeFileName(
   fileName: string,
   expectedExtension?: ".pdf" | ".docx",
 ): string {
-  const sanitized = fileName.replace(/[^\w .()-]/g, "_") || "file";
+  const sanitized = fileName.replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g, "_") || "file";
   const existingExtension = extname(sanitized)
     || (/^\.(pdf|docx)$/i.test(sanitized) ? sanitized : "");
   const extension = expectedExtension ?? existingExtension;

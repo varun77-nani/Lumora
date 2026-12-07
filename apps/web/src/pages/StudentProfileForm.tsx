@@ -22,12 +22,14 @@ export interface StudentProfile {
   experience?: Experience[];
   certifications?: Certification[];
   resumeAnalysisStatus?: string;
+  resumeAnalysisError?: string;
   resumeParsed?: {
     fullName?: string | null;
     email?: string | null;
     phone?: string | null;
     professionalSummary?: string | null;
     skills?: string[];
+    interests?: string[];
     education?: { description?: string | null }[];
     experience?: { summary?: string | null }[];
     projects?: { name?: string | null; description?: string | null; technologies?: string[] }[];

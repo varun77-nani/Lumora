@@ -79,7 +79,7 @@ documentRouter.post(
       } catch {
         await StudentProfile.updateOne(
           { userId: req.user!.id, resumeDocumentId: document.id, resumeAnalysisStatus: "pending" },
-          { $set: { resumeAnalysisStatus: "failed" } },
+          { $set: { resumeAnalysisStatus: "failed", resumeAnalysisError: "Could not queue resume analysis. Please try again." } },
         );
         throw new AppError(503, "Resume was saved, but analysis could not be queued. Retry from your profile.");
       }
@@ -93,6 +93,20 @@ documentRouter.get(
   authenticate,
   asyncHandler(async (req, res) => {
     res.json({ success: true, data: await service.listMine(req.user!.id) });
+  }),
+);
+
+documentRouter.get(
+  "/:id/content",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const { content, fileName } = await service.downloadResume(req.params.id, req.user!.id, req.user!.role);
+    res.set("Cache-Control", "private, no-store");
+    res.set("X-Content-Type-Options", "nosniff");
+    res.set("Access-Control-Expose-Headers", "Content-Disposition");
+    res.type("application/pdf");
+    res.attachment(fileName);
+    res.send(content);
   }),
 );
 
