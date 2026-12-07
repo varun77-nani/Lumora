@@ -3,7 +3,8 @@ import { useState, type FormEvent } from "react";
 import { publicRoles, type AdminRoleRequest, type PublicRole, type Role, type RoleAuditInfo, type RoleRequestInfo } from "@lumora/shared-types";
 import { apiRequest } from "../lib/api";
 import { useAppSelector } from "../app/hooks";
-import { Icon } from "../components/Icon";
+import { Icon, type IconName } from "../components/Icon";
+import { Link } from "react-router-dom";
 
 export function MentorDashboard() {
   const { user } = useAppSelector((state) => state.auth);
@@ -46,30 +47,67 @@ export function MentorDashboard() {
     });
   }
   return (
-    <section className="page-section">
-      <header className="page-heading">
+    <section className="page-section role-dashboard mentor-dashboard">
+      <header className="page-heading dashboard-hero">
         <div>
           <p className="eyebrow">MENTOR WORKSPACE</p>
           <h1>Welcome, {user?.name.split(" ")[0]}</h1>
           <p className="muted">Your assigned interns and work queues are ready for review.</p>
         </div>
+        <nav className="dashboard-shortcuts" aria-label="Mentor workspace shortcuts">
+          <Link className="button button-secondary" to="/mentor/tasks"><Icon name="tasks" /> View tasks</Link>
+          <Link className="button button-primary" to="/mentor/submissions"><Icon name="applications" /> Review work</Link>
+        </nav>
       </header>
       {profile.isError && <p className="error-message">Could not load your mentor profile.</p>}
       {analytics.isError && <p className="error-message">Could not load your mentor workload.</p>}
-      <div className="metric-grid">
-        <article className="surface-card metric"><span className="muted">Active interns</span><strong>{analytics.data?.activeInterns ?? "—"}</strong></article>
-        <article className="surface-card metric"><span className="muted">Assigned tasks</span><strong>{analytics.data?.tasks ?? "—"}</strong></article>
-        <article className="surface-card metric"><span className="muted">Pending reviews</span><strong>{analytics.data?.pendingReviews ?? "—"}</strong></article>
-        <article className="surface-card metric"><span className="muted">Evaluations</span><strong>{analytics.data?.evaluations ?? "—"}</strong></article>
+      <div className="metric-grid role-metric-grid">
+        <DashboardMetric icon="users" label="Active interns" value={analytics.data?.activeInterns ?? "—"} note="Currently assigned" />
+        <DashboardMetric icon="tasks" label="Assigned tasks" value={analytics.data?.tasks ?? "—"} note="Across your interns" />
+        <DashboardMetric icon="applications" label="Pending reviews" value={analytics.data?.pendingReviews ?? "—"} note="Ready for your feedback" />
+        <DashboardMetric icon="analytics" label="Evaluations" value={analytics.data?.evaluations ?? "—"} note="Across your interns" />
       </div>
       {profile.data && (
-        <div className="dashboard-grid">
-          <article className="surface-card mentor-summary">
-            <span className="metric-icon"><Icon name="profile" /></span>
-            <div><h2>{String(profile.data.designation || "Mentor")}</h2><p className="muted">Mentor profile active</p></div>
-          </article>
-          <form className="surface-card form" onSubmit={submitProfile}>
-            <h2>Mentor profile</h2>
+        <div className="dashboard-grid mentor-dashboard-grid">
+          <div className="dashboard-stack">
+            <article className="surface-card mentor-summary mentor-profile-card">
+              <span className="metric-icon"><Icon name="profile" /></span>
+              <div>
+                <span className="status-badge success">Profile active</span>
+                <h2>{String(profile.data.designation || "Mentor")}</h2>
+                <p className="muted">Your role and expertise help interns find the right guidance.</p>
+              </div>
+              {Array.isArray(profile.data.expertise) && profile.data.expertise.length > 0 && (
+                <div className="mentor-expertise" aria-label="Areas of expertise">
+                  {profile.data.expertise
+                    .filter((item): item is string => typeof item === "string")
+                    .map((item) => <span className="status-badge accent" key={item}>{item}</span>)}
+                </div>
+              )}
+            </article>
+            <article className="surface-card section-card mentor-next-steps">
+              <h2>Your mentoring workspace</h2>
+              <p className="muted">Keep your interns moving forward with timely feedback and clear goals.</p>
+              <div className="quick-links">
+                <Link className="quick-link" to="/mentor/evaluations">
+                  <span className="metric-icon"><Icon name="analytics" /></span>
+                  <span><strong>Track evaluations</strong><small>Review progress and assessments</small></span>
+                  <Icon className="quick-link-arrow" name="arrow" />
+                </Link>
+                <Link className="quick-link" to="/mentor/attendance">
+                  <span className="metric-icon"><Icon name="attendance" /></span>
+                  <span><strong>Manage attendance</strong><small>Keep attendance records up to date</small></span>
+                  <Icon className="quick-link-arrow" name="arrow" />
+                </Link>
+              </div>
+            </article>
+          </div>
+          <form className="surface-card form mentor-profile-form" onSubmit={submitProfile}>
+            <div>
+              <p className="eyebrow">YOUR DETAILS</p>
+              <h2>Mentor profile</h2>
+              <p className="muted">Share your role and focus areas with your interns.</p>
+            </div>
             <label>Designation
               <input name="designation" defaultValue={String(profile.data.designation ?? "")} maxLength={120} />
             </label>
@@ -192,29 +230,38 @@ export function AdminDashboard() {
     },
     onError: (reason) => setError(reason instanceof Error ? reason.message : "Could not assign mentor."),
   });
+  const metrics: { icon: IconName; label: string; value: number | string; note: string }[] = [
+    { icon: "users", label: "Total users", value: analytics.data?.users ?? "—", note: "Across the platform" },
+    { icon: "profile", label: "Students", value: analytics.data?.students ?? "—", note: "Registered learners" },
+    { icon: "building", label: "Companies pending", value: analytics.data?.pendingCompanies ?? "—", note: "Awaiting verification" },
+    { icon: "users", label: "Unassigned mentors", value: analytics.data?.unassignedMentors ?? "—", note: "Need a company match" },
+    { icon: "internships", label: "Internships", value: analytics.data?.internships ?? "—", note: "Opportunities created" },
+    { icon: "applications", label: "Applications", value: analytics.data?.applications ?? "—", note: "Submitted by students" },
+    { icon: "attendance", label: "Active interns", value: analytics.data?.activeAllocations ?? "—", note: "Current placements" },
+  ];
 
   return (
-    <section className="page-section">
-      <header className="page-heading">
+    <section className="page-section role-dashboard admin-dashboard">
+      <header className="page-heading dashboard-hero">
         <div>
           <p className="eyebrow">ADMINISTRATION</p>
           <h1>Platform overview</h1>
-          <p className="muted">Manage access, company verification, and role assignments.</p>
+          <p className="muted">A clear view of your community, access requests, and company activity.</p>
         </div>
+        <nav className="dashboard-shortcuts" aria-label="Admin workspace shortcuts">
+          <Link className="button button-secondary" to="/admin/files"><Icon name="documents" /> Documents</Link>
+          <Link className="button button-primary" to="/admin/analytics"><Icon name="analytics" /> View analytics</Link>
+        </nav>
       </header>
       {(analytics.isLoading || users.isLoading || roleRequests.isLoading || companies.isLoading || mentors.isLoading) && <p>Loading platform records…</p>}
       {(analytics.isError || users.isError || roleRequests.isError || companies.isError || mentors.isError) && (
         <p className="error-message" role="alert">Could not load all administrative records.</p>
       )}
       {error && <p className="error-message" role="alert">{error}</p>}
-      <div className="metric-grid">
-        <article className="surface-card metric"><span className="muted">Users</span><strong>{analytics.data?.users ?? "—"}</strong></article>
-        <article className="surface-card metric"><span className="muted">Students</span><strong>{analytics.data?.students ?? "—"}</strong></article>
-        <article className="surface-card metric"><span className="muted">Companies pending review</span><strong>{analytics.data?.pendingCompanies ?? "—"}</strong></article>
-        <article className="surface-card metric"><span className="muted">Unassigned mentors</span><strong>{analytics.data?.unassignedMentors ?? "—"}</strong></article>
-        <article className="surface-card metric"><span className="muted">Internships</span><strong>{analytics.data?.internships ?? "—"}</strong></article>
-        <article className="surface-card metric"><span className="muted">Applications</span><strong>{analytics.data?.applications ?? "—"}</strong></article>
-        <article className="surface-card metric"><span className="muted">Active interns</span><strong>{analytics.data?.activeAllocations ?? "—"}</strong></article>
+      <div className="metric-grid role-metric-grid admin-metric-grid">
+        {metrics.map((metric) => (
+          <DashboardMetric key={metric.label} {...metric} />
+        ))}
       </div>
       <article className="surface-card admin-table-card">
         <h2>User access</h2>
@@ -380,4 +427,22 @@ interface AdminMentor {
   _id: string;
   userId: { _id: string; name: string; email: string };
   companyId?: { _id: string; companyName: string };
+}
+
+function DashboardMetric({ icon, label, value, note }: {
+  icon: IconName;
+  label: string;
+  value: string | number;
+  note: string;
+}) {
+  return (
+    <article className="surface-card metric role-metric">
+      <div className="metric-copy">
+        <span className="muted">{label}</span>
+        <strong>{value}</strong>
+        <span className="muted metric-note">{note}</span>
+      </div>
+      <span className="metric-icon"><Icon name={icon} /></span>
+    </article>
+  );
 }
