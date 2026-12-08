@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Briefcase, Calendar, CalendarCheck, CheckCircle2, FileText, ListChecks, LogIn, LogOut, Percent } from "lucide-react";
 import { apiRequest } from "../lib/api";
 import { useAppSelector } from "../app/hooks";
 
@@ -359,6 +360,22 @@ export function MentorSubmissionsPage() {
   );
 }
 
+const attendanceStatusLabels: Record<AttendanceRecord["status"], string> = {
+  present: "Present",
+  absent: "Absent",
+  leave: "Leave",
+  "half-day": "Half day",
+};
+
+function formatTime(value?: string) {
+  return value ? new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—";
+}
+
+function formatHours(hours: number) {
+  const totalMinutes = Math.round(hours * 60);
+  return `${Math.floor(totalMinutes / 60)}h ${String(totalMinutes % 60).padStart(2, "0")}m`;
+}
+
 export function StudentAttendancePage() {
   const { user } = useAppSelector((state) => state.auth);
   const queryClient = useQueryClient();
@@ -366,6 +383,7 @@ export function StudentAttendancePage() {
   const [mentorStatus, setMentorStatus] = useState<"present" | "absent" | "leave" | "half-day">("present");
   const [mentorDate, setMentorDate] = useState(new Date().toISOString().slice(0, 10));
   const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
   const allocations = useQuery({
     queryKey: ["role-allocations", user?.role],
     queryFn: () => apiRequest<Allocation[]>(
@@ -382,6 +400,7 @@ export function StudentAttendancePage() {
   async function punch(action: "check-in" | "check-out") {
     if (!selectedId) return;
     setError("");
+    setPending(true);
     try {
       await apiRequest(`/attendance/${action}`, {
         method: "POST",
@@ -390,6 +409,8 @@ export function StudentAttendancePage() {
       await queryClient.invalidateQueries({ queryKey: ["attendance", selectedId] });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Attendance could not be recorded.");
+    } finally {
+      setPending(false);
     }
   }
 
@@ -407,48 +428,123 @@ export function StudentAttendancePage() {
     }
   }
 
+  const records = [...(attendance.data ?? [])].sort((a, b) => b.date.localeCompare(a.date));
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const today = records.find((record) => record.date.slice(0, 10) === todayKey);
+  const presentDays = records.filter((record) => record.status === "present" || record.status === "half-day").length;
+  const workedRecords = records.filter((record) => record.checkIn && record.checkOut);
+  const averageHours = workedRecords.length
+    ? workedRecords.reduce((sum, record) => sum + record.hoursWorked, 0) / workedRecords.length
+    : null;
+  const isStudent = user?.role === "student";
+  const checkedIn = Boolean(today?.checkIn);
+  const checkedOut = Boolean(today?.checkOut);
+  const todayStatus = checkedOut ? "Completed" : checkedIn ? "Checked in" : "Not checked in";
+  const todayHours = checkedOut && today ? formatHours(today.hoursWorked) : checkedIn ? "In progress" : "—";
+  const selectedTitle = active.find((allocation) => allocation._id === selectedId)?.internshipId?.title;
+
   return (
     <section className="page-section">
-      <p className="eyebrow">DAILY PROGRESS</p>
-      <h1>Attendance</h1>
-      <label className="select-field">Active internship
-        <select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
-          <option value="">Select an internship</option>
-          {active.map((allocation) => (
-            <option value={allocation._id} key={allocation._id}>{allocation.internshipId?.title ?? "Internship"}</option>
-          ))}
-        </select>
-      </label>
-      {!active.length && <p className="empty-state">No active internship allocations.</p>}
-      {selectedId && <div className="surface-card">
-        {user?.role === "student" && <div className="button-row">
-          <button className="button button-primary" onClick={() => void punch("check-in")}>Check in</button>
-          <button className="button button-secondary" onClick={() => void punch("check-out")}>Check out</button>
-        </div>}
-        {user?.role === "mentor" && (
-          <form className="form" onSubmit={(event) => { event.preventDefault(); void markMentorAttendance(); }}>
-            <label>Date<input type="date" value={mentorDate} onChange={(event) => setMentorDate(event.target.value)} required /></label>
-            <label>Status
-              <select value={mentorStatus} onChange={(event) => setMentorStatus(event.target.value as typeof mentorStatus)}>
-                <option value="present">Present</option>
-                <option value="absent">Absent</option>
-                <option value="leave">Leave</option>
-                <option value="half-day">Half-day</option>
-              </select>
-            </label>
-            <button className="button button-primary">Mark attendance</button>
-          </form>
+      <div className="page-heading">
+        <div>
+          <h1>Attendance</h1>
+          <p className="muted">Manage your daily internship attendance.</p>
+        </div>
+        <div className="page-date">
+          <Calendar size={16} aria-hidden="true" />
+          {new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+        </div>
+      </div>
+
+      <div className="summary-strip">
+        <div className="summary-item"><span>Today's status</span><strong>{selectedId ? todayStatus : "—"}</strong></div>
+        <div className="summary-item"><span>Hours worked today</span><strong>{selectedId ? todayHours : "—"}</strong></div>
+        <div className="summary-item"><span>Attendance days</span><strong>{selectedId ? presentDays : "—"}</strong></div>
+        {averageHours !== null && (
+          <div className="summary-item"><span>Average working hours</span><strong>{formatHours(averageHours)}</strong></div>
         )}
-        {error && <p className="error-message" role="alert">{error}</p>}
-        {attendance.isLoading && <p>Loading attendance…</p>}
-        {attendance.data?.map((record) => (
-          <p key={record._id}>
-            <strong>{new Date(record.date).toLocaleDateString()}</strong> · <span className="status-badge">{record.status}</span> ·
-            Check-in: {record.checkIn ? new Date(record.checkIn).toLocaleTimeString() : "No check-in"} ·
-            {record.checkOut ? new Date(record.checkOut).toLocaleTimeString() : "Not checked out"} · {record.hoursWorked} hours
-          </p>
-        ))}
-      </div>}
+      </div>
+
+      <div className="panel">
+        <div className="panel-header">
+          <h2>{isStudent ? "Check in / check out" : "Mark attendance"}</h2>
+        </div>
+        <div className="panel-body">
+          <label className="select-field panel-select">Active internship
+            <select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
+              <option value="">Select an internship</option>
+              {active.map((allocation) => (
+                <option value={allocation._id} key={allocation._id}>{allocation.internshipId?.title ?? "Internship"}</option>
+              ))}
+            </select>
+          </label>
+          {!allocations.isLoading && !active.length && <p className="empty-state">No active internship allocations.</p>}
+          {selectedId && isStudent && (
+            <>
+              <dl className="detail-grid">
+                <div><dt>Internship</dt><dd>{selectedTitle ?? "Internship"}</dd></div>
+                <div><dt>Check-in</dt><dd>{formatTime(today?.checkIn)}</dd></div>
+                <div><dt>Check-out</dt><dd>{formatTime(today?.checkOut)}</dd></div>
+                <div><dt>Working duration</dt><dd>{checkedOut && today ? formatHours(today.hoursWorked) : "—"}</dd></div>
+                <div><dt>Status</dt><dd>{todayStatus}</dd></div>
+              </dl>
+              <div className="button-row">
+                <button className="button button-primary" disabled={pending || checkedIn} onClick={() => void punch("check-in")}>
+                  <LogIn aria-hidden="true" />Check in
+                </button>
+                <button className="button button-secondary" disabled={pending || !checkedIn || checkedOut} onClick={() => void punch("check-out")}>
+                  <LogOut aria-hidden="true" />Check out
+                </button>
+                {checkedOut && <span className="muted">Attendance completed for today.</span>}
+              </div>
+            </>
+          )}
+          {selectedId && user?.role === "mentor" && (
+            <form className="inline-form" onSubmit={(event) => { event.preventDefault(); void markMentorAttendance(); }}>
+              <label>Date<input type="date" value={mentorDate} onChange={(event) => setMentorDate(event.target.value)} required /></label>
+              <label>Status
+                <select value={mentorStatus} onChange={(event) => setMentorStatus(event.target.value as typeof mentorStatus)}>
+                  <option value="present">Present</option>
+                  <option value="absent">Absent</option>
+                  <option value="leave">Leave</option>
+                  <option value="half-day">Half-day</option>
+                </select>
+              </label>
+              <button className="button button-primary">Mark attendance</button>
+            </form>
+          )}
+          {error && <p className="error-message" role="alert">{error}</p>}
+        </div>
+      </div>
+
+      {selectedId && (
+        <div className="panel">
+          <div className="panel-header"><h2>Attendance history</h2></div>
+          {attendance.isLoading && <p className="panel-body muted">Loading attendance…</p>}
+          {attendance.isError && <p className="panel-body error-message">Could not load attendance history.</p>}
+          {attendance.data && !records.length && <p className="panel-body muted">No attendance records yet.</p>}
+          {records.length > 0 && (
+            <div className="table-scroll table-flush">
+              <table>
+                <thead>
+                  <tr><th>Date</th><th>Check-in</th><th>Check-out</th><th>Working hours</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  {records.map((record) => (
+                    <tr key={record._id}>
+                      <td>{new Date(record.date).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</td>
+                      <td>{formatTime(record.checkIn)}</td>
+                      <td>{formatTime(record.checkOut)}</td>
+                      <td>{record.checkOut ? formatHours(record.hoursWorked) : "—"}</td>
+                      <td><span className={`status-text status-${record.status}`}>{attendanceStatusLabels[record.status]}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -585,7 +681,7 @@ interface EvaluationSummary {
   createdAt: string;
 }
 
-export function AnalyticsPage() {
+function GenericAnalyticsPage() {
   const analytics = useQuery({
     queryKey: ["role-analytics"],
     queryFn: async () => {
@@ -616,4 +712,178 @@ export function AnalyticsPage() {
       </div>}
     </section>
   );
+}interface StudentAnalytics {
+  applications: number;
+  activeInternships: number;
+  tasksTotal: number;
+  tasksCompleted: number;
+  attendanceDays: number;
+  completionRate: number;
 }
+
+interface StudentApplication {
+  _id: string;
+  status: string;
+  createdAt?: string;
+  internshipId?: { title?: string } | null;
+}
+
+interface StudentTask {
+  _id: string;
+  title: string;
+  deadline: string;
+  status: string;
+}
+
+function BarList({ rows }: { rows: Array<{ label: string; value: number }> }) {
+  const max = Math.max(...rows.map((row) => row.value), 1);
+  return (
+    <div className="bar-list">
+      {rows.map((row) => (
+        <div className="bar-row" key={row.label}>
+          <span className="bar-label">{row.label}</span>
+          <div className="progress-track"><div className="progress-value" style={{ width: `${(row.value / max) * 100}%` }} /></div>
+          <strong>{row.value}</strong>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function StudentProgressPage() {
+  const analytics = useQuery({ queryKey: ["role-analytics", "student"], queryFn: () => apiRequest<StudentAnalytics>("/analytics/student") });
+  const allocations = useQuery({ queryKey: ["role-allocations", "student"], queryFn: () => apiRequest<Allocation[]>("/allocations/me") });
+  const tasks = useQuery({ queryKey: ["student-tasks"], queryFn: () => apiRequest<StudentTask[]>("/tasks/me") });
+  const applications = useQuery({ queryKey: ["student-applications"], queryFn: () => apiRequest<StudentApplication[]>("/applications/me") });
+
+  const data = analytics.data;
+  const stats = data ? [
+    { label: "Applications", value: data.applications, icon: FileText },
+    { label: "Active internships", value: data.activeInternships, icon: Briefcase },
+    { label: "Total tasks", value: data.tasksTotal, icon: ListChecks },
+    { label: "Completed tasks", value: data.tasksCompleted, icon: CheckCircle2 },
+    { label: "Attendance days", value: data.attendanceDays, icon: CalendarCheck },
+    { label: "Completion rate", value: `${data.completionRate}%`, icon: Percent },
+  ] : [];
+
+  const activeInternships = allocations.data?.filter((allocation) => allocation.status === "active") ?? [];
+  const taskList = tasks.data ?? [];
+  const pendingTasks = taskList.filter((task) => task.status !== "reviewed");
+  const taskCounts = [
+    { label: "Assigned", value: taskList.filter((task) => task.status === "assigned").length },
+    { label: "In progress", value: taskList.filter((task) => task.status === "in-progress").length },
+    { label: "Submitted", value: taskList.filter((task) => task.status === "submitted").length },
+    { label: "Reviewed", value: taskList.filter((task) => task.status === "reviewed").length },
+  ];
+  const applicationCounts = Object.entries(
+    (applications.data ?? []).reduce<Record<string, number>>((acc, application) => {
+      acc[application.status] = (acc[application.status] ?? 0) + 1;
+      return acc;
+    }, {}),
+  ).map(([label, value]) => ({ label: label.replace(/([a-z])([A-Z])/g, "$1 $2"), value }));
+  const recentApplications = (applications.data ?? []).slice(0, 5);
+
+  return (
+    <section className="page-section">
+      <div className="page-heading">
+        <div>
+          <h1>My Progress</h1>
+          <p className="muted">Overview of your internship activities and performance.</p>
+        </div>
+      </div>
+      {analytics.isLoading && <p className="muted">Loading progress…</p>}
+      {analytics.isError && <p className="error-message">Could not load progress.</p>}
+      {data && (
+        <div className="stat-strip">
+          {stats.map(({ label, value, icon: StatIcon }) => (
+            <div className="stat-item" key={label}>
+              <span className="stat-label"><StatIcon size={14} aria-hidden="true" />{label}</span>
+              <strong>{value}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {data && (
+        <div className="panel-grid">
+          <div className="panel">
+            <div className="panel-header"><h2>Task completion</h2><span className="muted">{data.tasksCompleted} of {data.tasksTotal} reviewed</span></div>
+            <div className="panel-body">
+              <div className="progress-track"><div className="progress-value" style={{ width: `${data.completionRate}%` }} /></div>
+              {taskList.length > 0 ? <BarList rows={taskCounts} /> : <p className="muted">No tasks assigned yet.</p>}
+            </div>
+          </div>
+          <div className="panel">
+            <div className="panel-header"><h2>Application status</h2><span className="muted">{data.applications} total</span></div>
+            <div className="panel-body">
+              {applicationCounts.length > 0 ? <BarList rows={applicationCounts} /> : <p className="muted">You haven't applied to any internships yet.</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {data && (
+        <div className="panel-grid">
+          <div className="panel">
+            <div className="panel-header"><h2>Internship progress</h2></div>
+            <div className="panel-body">
+              {activeInternships.length > 0 ? (
+                <div className="data-list">
+                  {activeInternships.map((allocation) => (
+                    <div className="data-row" key={allocation._id}>
+                      <div className="data-row-main">
+                        <strong>{allocation.internshipId?.title ?? "Internship"}</strong>
+                        <span>{allocation.mentorId?.name ? `Mentor: ${allocation.mentorId.name}` : "Active"}</span>
+                      </div>
+                      <span className="status-text status-present">Active</span>
+                    </div>
+                  ))}
+                </div>
+              ) : <p className="muted">No active internships.</p>}
+              <h3 className="panel-subtitle">Pending tasks ({pendingTasks.length})</h3>
+              {pendingTasks.length > 0 ? (
+                <div className="data-list">
+                  {pendingTasks.slice(0, 5).map((task) => (
+                    <div className="data-row" key={task._id}>
+                      <div className="data-row-main">
+                        <strong>{task.title}</strong>
+                        <span>Due {new Date(task.deadline).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</span>
+                      </div>
+                      <span className="status-text">{task.status.replace("-", " ")}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : <p className="muted">No pending tasks.</p>}
+            </div>
+          </div>
+          <div className="panel">
+            <div className="panel-header"><h2>Recent activity</h2></div>
+            <div className="panel-body">
+              {recentApplications.length > 0 ? (
+                <div className="data-list">
+                  {recentApplications.map((application) => (
+                    <div className="data-row" key={application._id}>
+                      <div className="data-row-main">
+                        <strong>{application.internshipId?.title ?? "Internship application"}</strong>
+                        <span>{application.createdAt ? `Applied ${new Date(application.createdAt).toLocaleDateString()}` : "Application"}</span>
+                      </div>
+                      <span className="status-text">{application.status.replace(/([a-z])([A-Z])/g, "$1 $2")}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : <p className="muted">No recent activity.</p>}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function AnalyticsPage() {
+  const role = useAppSelector((state) => state.auth.user?.role);
+  if (role === "student") return <StudentProgressPage />;
+  return <GenericAnalyticsPage />;
+}
+
+
