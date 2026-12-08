@@ -108,8 +108,25 @@ export function DocumentsPage() {
       } catch {
         window.location.assign(result.url);
       }
+
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not download file.");
+    }
+  }
+
+  async function view(documentId: string) {
+    setError("");
+    const viewWindow = window.open("about:blank", "_blank");
+    if (viewWindow) viewWindow.opener = null;
+    try {
+      const result = await apiRequest<{ url: string; fileName: string; mimeType: string }>(
+        `/documents/${documentId}/download`,
+      );
+      if (viewWindow) viewWindow.location.href = result.url;
+      else window.open(result.url, "_blank", "noopener,noreferrer");
+    } catch (reason) {
+      viewWindow?.close();
+      setError(reason instanceof Error ? reason.message : "Could not open file.");
     }
   }
 
@@ -163,9 +180,16 @@ export function DocumentsPage() {
                 {new Date(document.createdAt).toLocaleDateString()}
               </p>
             </div>
-            <button className="button button-secondary" onClick={() => void download(document.id)}>
-              Download
-            </button>
+            <div className="document-actions">
+              {document.type === "resume" && (
+                <button className="button button-secondary" onClick={() => void view(document.id)}>
+                  View
+                </button>
+              )}
+              <button className="button button-primary" onClick={() => void download(document.id)}>
+                Download
+              </button>
+            </div>
           </article>
         ))}
         {!documents.isLoading && documents.data?.length === 0 && (

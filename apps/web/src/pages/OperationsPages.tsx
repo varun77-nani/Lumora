@@ -51,6 +51,16 @@ interface MentorSubmission {
   attachment?: { originalName: string };
 }
 
+function StatusBadge({ status }: { status: string }) {
+  const normalized = status.toLowerCase();
+  const tone = normalized.includes("complete") || normalized.includes("approved") || normalized.includes("reviewed")
+    ? " success"
+    : normalized.includes("pending") || normalized.includes("progress") || normalized.includes("assigned")
+      ? " warning"
+      : "";
+  return <span className={`status-badge${tone}`}>{status}</span>;
+}
+
 function SubmissionAttachment({ id, name }: { id: string; name: string }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -134,11 +144,16 @@ export function StudentTasksPage() {
       {tasks.isError && <p className="error-message">Could not load tasks.</p>}
       <div className="card-list">
         {tasks.data?.map((task) => (
-          <article className="surface-card" key={task._id}>
-            <p className="eyebrow">{task.priority} priority · {task.status}</p>
-            <h2>{task.title}</h2>
-            <p>{task.description}</p>
-            <p className="muted">Due {new Date(task.deadline).toLocaleString()}</p>
+          <article className="surface-card task-card" key={task._id}>
+            <div className="task-card-header">
+              <div>
+                <p className="eyebrow">{task.priority} priority</p>
+                <h2>{task.title}</h2>
+              </div>
+              <StatusBadge status={task.status} />
+            </div>
+            <p className="task-description">{task.description}</p>
+            <p className="task-due">Due {new Date(task.deadline).toLocaleString()}</p>
             {submissions.data?.filter((submission) => submission.taskId?._id === task._id).map((submission) => (
               <div key={submission._id}>
                 <p className={submission.feedback ? "success-message" : "muted"}>
@@ -276,11 +291,16 @@ export function MentorTasksPage() {
         )}
         <div className="card-list">
           {tasks.data?.map((task) => (
-            <article className="surface-card" key={task._id}>
-              <p className="eyebrow">{task.status} · {task.priority}</p>
-              <h2>{task.title}</h2>
-              <p>{task.description}</p>
-              <p className="muted">Due {new Date(task.deadline).toLocaleString()}</p>
+            <article className="surface-card task-card" key={task._id}>
+              <div className="task-card-header">
+                <div>
+                  <p className="eyebrow">{task.priority} priority</p>
+                  <h2>{task.title}</h2>
+                </div>
+                <StatusBadge status={task.status} />
+              </div>
+              <p className="task-description">{task.description}</p>
+              <p className="task-due">Due {new Date(task.deadline).toLocaleString()}</p>
               <button className="button button-secondary" type="button" onClick={() => { setEditingTask(task); setError(""); }}>Edit task</button>
             </article>
           ))}
@@ -464,12 +484,21 @@ export function StudentEvaluationsPage() {
       <h1>Evaluations</h1>
       {evaluations.isLoading && <p>Loading evaluations…</p>}
       {evaluations.isError && <p className="error-message">Could not load evaluations.</p>}
-      <div className="card-list">
+      <div className="evaluation-grid">
         {evaluations.data?.map((evaluation) => (
-          <article className="surface-card" key={evaluation._id}>
-            <p className="eyebrow">{evaluation.period}</p>
-            <h2>{evaluation.overallScore}/10</h2>
-            <p>{evaluation.remarks || "No additional remarks."}</p>
+          <article className="surface-card evaluation-card" key={evaluation._id}>
+            <div className="evaluation-card-header">
+              <div>
+                <p className="eyebrow">Evaluation</p>
+                <h2>{evaluation.period}</h2>
+              </div>
+              <div className="evaluation-score" aria-label={`Overall score ${evaluation.overallScore} out of 10`}>
+                <strong>{evaluation.overallScore}</strong>
+                <span>/10</span>
+              </div>
+            </div>
+            <div className="evaluation-divider" />
+            <p className="evaluation-remarks">{evaluation.remarks || "No additional remarks."}</p>
           </article>
         ))}
         {evaluations.data?.length === 0 && <p className="empty-state">No evaluations have been published.</p>}
@@ -542,11 +571,13 @@ export function MentorEvaluationsPage() {
                 <option value="monthly">Monthly</option><option value="midterm">Midterm</option><option value="final">Final</option>
               </select>
             </label>
-            {scoreFields.map(([name, label]) => (
-              <label key={name}>{label} (0–10)
-                <input name={name} type="number" min="0" max="10" step="0.5" defaultValue="8" required />
-              </label>
-            ))}
+            <div className="evaluation-score-grid">
+              {scoreFields.map(([name, label]) => (
+                <label key={name}>{label} (0–10)
+                  <input name={name} type="number" min="0" max="10" step="0.5" defaultValue="8" required />
+                </label>
+              ))}
+            </div>
             <label>Remarks<textarea name="remarks" maxLength={2000} rows={4} /></label>
             {error && <p className="error-message" role="alert">{error}</p>}
             <button className="button button-primary">Publish evaluation</button>
@@ -555,10 +586,20 @@ export function MentorEvaluationsPage() {
             {evaluations.isLoading && <p>Loading evaluation history…</p>}
             {evaluations.isError && <p className="error-message">Could not load evaluation history.</p>}
             {evaluations.data?.map((evaluation) => (
-              <article className="surface-card" key={evaluation._id}>
-                <p className="eyebrow">{evaluation.period} · {new Date(evaluation.createdAt).toLocaleDateString()}</p>
-                <h2>{evaluation.overallScore}/10</h2>
-                <p>{evaluation.remarks || "No additional remarks."}</p>
+              <article className="surface-card evaluation-card" key={evaluation._id}>
+                <div className="evaluation-card-header">
+                  <div>
+                    <p className="eyebrow">{evaluation.period}</p>
+                    <h2>Evaluation</h2>
+                  </div>
+                  <div className="evaluation-score" aria-label={`Overall score ${evaluation.overallScore} out of 10`}>
+                    <strong>{evaluation.overallScore}</strong>
+                    <span>/10</span>
+                  </div>
+                </div>
+                <div className="evaluation-divider" />
+                <p className="muted">{new Date(evaluation.createdAt).toLocaleDateString()}</p>
+                <p className="evaluation-remarks">{evaluation.remarks || "No additional remarks."}</p>
               </article>
             ))}
             {evaluations.data?.length === 0 && <p className="empty-state">No evaluations have been published for this intern.</p>}

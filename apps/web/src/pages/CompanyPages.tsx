@@ -129,8 +129,8 @@ export function CompanyDashboard() {
   const closedCount = internships.data?.filter((item) => item.status === "closed").length ?? 0;
 
   return (
-    <section className="page-section">
-      <header className="page-heading">
+    <section className="page-section role-dashboard company-dashboard">
+      <header className="page-heading dashboard-hero">
         <div>
           <p className="eyebrow">HIRING WORKSPACE</p>
           <h1>Welcome, {user?.name.split(" ")[0]}</h1>

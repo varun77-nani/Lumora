@@ -131,7 +131,8 @@ export function RoleLayout() {
           <span className="avatar">{initials || "U"}</span>
           <div className="profile-copy">
             <strong>{user.name}</strong>
-            <span>{user.role === "company" ? "Hiring team" : user.role}</span>
+            <span className="profile-role">{user.role === "company" ? "Hiring team" : user.role}</span>
+            <span className="profile-status"><i /> Active account</span>
           </div>
         </div>
         {user.roles.length > 1 && (
