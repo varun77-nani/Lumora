@@ -42,10 +42,8 @@ export function getFirebaseAuth(): Auth {
   return authInstance;
 }
 
-// Google Sign-In provider
 export const googleProvider = new GoogleAuthProvider();
 
-// Request Google's account selection screen
 googleProvider.setCustomParameters({
   prompt: "select_account",
 });

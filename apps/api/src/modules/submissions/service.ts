@@ -109,7 +109,6 @@ export async function giveFeedback(mentorId: string, submissionId: string, input
 
   submission.feedback = {
     mentorId: new Types.ObjectId(mentorId),
-    comments: input.comments,
     rating: input.rating,
     givenAt: new Date(),
   };

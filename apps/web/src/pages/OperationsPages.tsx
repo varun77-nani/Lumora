@@ -26,7 +26,7 @@ interface TaskSubmission {
   taskId: { _id: string };
   submittedAt: string;
   status: string;
-  feedback?: { rating: number; comments: string };
+  feedback?: { rating: number };
   attachment?: { originalName: string };
 }
 
@@ -48,7 +48,7 @@ interface MentorSubmission {
   notes?: string;
   submittedAt: string;
   status: string;
-  feedback?: { rating: number; comments: string };
+  feedback?: { rating: number };
   attachment?: { originalName: string };
 }
 
@@ -159,7 +159,7 @@ export function StudentTasksPage() {
               <div key={submission._id}>
                 <p className={submission.feedback ? "success-message" : "muted"}>
                   {submission.feedback
-                    ? `Mentor feedback · ${submission.feedback.rating}/10 · ${submission.feedback.comments}`
+                    ? `Reviewed · ${submission.feedback.rating}/10`
                     : `Submitted ${new Date(submission.submittedAt).toLocaleString()} · Awaiting review`}
                 </p>
                 {submission.attachment?.originalName && (
@@ -329,7 +329,6 @@ export function MentorSubmissionsPage() {
       await apiRequest(`/submissions/${submissionId}/feedback`, {
         method: "PATCH",
         body: JSON.stringify({
-          comments: form.get("comments"),
           rating: Number(form.get("rating")),
         }),
       });
@@ -362,12 +361,11 @@ export function MentorSubmissionsPage() {
               <SubmissionAttachment id={submission._id} name={submission.attachment.originalName} />
             )}
             {submission.feedback && (
-              <p className="success-message">Reviewed · {submission.feedback.rating}/10 · {submission.feedback.comments}</p>
+              <p className="success-message">Reviewed · {submission.feedback.rating}/10</p>
             )}
             {submission.status !== "reviewed" && (
               <form className="form" onSubmit={(event) => void review(event, submission._id)}>
                 <label>Rating (0–10)<input name="rating" type="number" min="0" max="10" step="0.5" required /></label>
-                <label>Feedback<textarea name="comments" minLength={1} maxLength={3000} rows={3} required /></label>
                 {errors[submission._id] && <p className="error-message" role="alert">{errors[submission._id]}</p>}
                 <button className="button button-primary">Submit review</button>
               </form>
@@ -572,7 +570,7 @@ export function StudentAttendancePage() {
 export function StudentEvaluationsPage() {
   const evaluations = useQuery({
     queryKey: ["student-evaluations"],
-    queryFn: () => apiRequest<Array<{ _id: string; overallScore: number; remarks?: string; period: string }>>("/evaluations/me"),
+    queryFn: () => apiRequest<Array<{ _id: string; overallScore: number; period: string }>>("/evaluations/me"),
   });
   return (
     <section className="page-section">
@@ -594,7 +592,6 @@ export function StudentEvaluationsPage() {
               </div>
             </div>
             <div className="evaluation-divider" />
-            <p className="evaluation-remarks">{evaluation.remarks || "No additional remarks."}</p>
           </article>
         ))}
         {evaluations.data?.length === 0 && <p className="empty-state">No evaluations have been published.</p>}
@@ -625,7 +622,6 @@ export function MentorEvaluationsPage() {
     const payload = {
       allocationId,
       period: form.get("period"),
-      remarks: String(form.get("remarks") ?? "") || undefined,
       scores: {
         taskCompletion: Number(form.get("taskCompletion")),
         attendance: Number(form.get("attendance")),
@@ -674,7 +670,6 @@ export function MentorEvaluationsPage() {
                 </label>
               ))}
             </div>
-            <label>Remarks<textarea name="remarks" maxLength={2000} rows={4} /></label>
             {error && <p className="error-message" role="alert">{error}</p>}
             <button className="button button-primary">Publish evaluation</button>
           </form>
@@ -695,7 +690,6 @@ export function MentorEvaluationsPage() {
                 </div>
                 <div className="evaluation-divider" />
                 <p className="muted">{new Date(evaluation.createdAt).toLocaleDateString()}</p>
-                <p className="evaluation-remarks">{evaluation.remarks || "No additional remarks."}</p>
               </article>
             ))}
             {evaluations.data?.length === 0 && <p className="empty-state">No evaluations have been published for this intern.</p>}
@@ -718,7 +712,6 @@ interface EvaluationSummary {
   _id: string;
   period: string;
   overallScore: number;
-  remarks?: string;
   createdAt: string;
 }
 

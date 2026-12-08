@@ -144,7 +144,6 @@ export const submissionSchema = z.object({
 });
 
 export const feedbackSchema = z.object({
-  comments: z.string().trim().min(1).max(3000),
   rating: z.number().min(0).max(10),
 });
 
@@ -157,7 +156,6 @@ export const evaluationSchema = z.object({
     communication: z.number().min(0).max(10),
     feedback: z.number().min(0).max(10),
   }),
-  remarks: z.string().trim().max(2000).optional(),
   period: z.enum(["monthly", "midterm", "final"]).default("final"),
 });
 

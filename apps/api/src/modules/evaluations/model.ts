@@ -23,7 +23,6 @@ export interface EvaluationDocument extends Document {
     feedback: number;
   };
   overallScore: number;
-  remarks?: string;
   period: "monthly" | "midterm" | "final";
 }
 
@@ -34,7 +33,6 @@ const evaluationSchema = new Schema<EvaluationDocument>(
     mentorId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     scores: { type: scoreSchema, required: true },
     overallScore: { type: Number, min: 0, max: 10, required: true },
-    remarks: { type: String, maxlength: 2000 },
     period: { type: String, enum: ["monthly", "midterm", "final"], default: "final" },
   },
   { timestamps: true },

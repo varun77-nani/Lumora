@@ -9,7 +9,7 @@ export interface SubmissionDocument extends Document {
   attachment?: { originalName: string; mimeType: string; sizeBytes: number };
   attachmentPublicId?: string;
   submittedAt: Date;
-  feedback?: { mentorId: Types.ObjectId; comments: string; rating: number; givenAt: Date };
+  feedback?: { mentorId: Types.ObjectId; rating: number; givenAt: Date };
   status: "pending" | "reviewed";
 }
 
@@ -29,7 +29,6 @@ const submissionSchema = new Schema<SubmissionDocument>(
     submittedAt: { type: Date, default: Date.now },
     feedback: {
       mentorId: { type: Schema.Types.ObjectId, ref: "User" },
-      comments: { type: String, maxlength: 3000 },
       rating: { type: Number, min: 0, max: 10 },
       givenAt: Date,
     },

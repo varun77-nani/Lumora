@@ -82,9 +82,7 @@ export function DocumentsPage() {
     try {
       await upload.mutateAsync(body);
       formElement.reset();
-    } catch {
-      // The mutation exposes its error in the form.
-    }
+    } catch {}
   }
 
   async function download(documentId: string) {

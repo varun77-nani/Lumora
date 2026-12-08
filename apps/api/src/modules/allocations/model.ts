@@ -9,7 +9,7 @@ export interface AllocationDocument extends Document {
   startDate?: Date;
   endDate?: Date;
   status: "active" | "completed" | "terminated";
-  evaluationSummary?: { overallScore?: number; taskCompletionRate?: number; attendanceRate?: number; finalRemarks?: string };
+  evaluationSummary?: { overallScore?: number; taskCompletionRate?: number; attendanceRate?: number };
 }
 
 const allocationSchema = new Schema<AllocationDocument>(
@@ -26,7 +26,6 @@ const allocationSchema = new Schema<AllocationDocument>(
       overallScore: { type: Number, min: 0, max: 10 },
       taskCompletionRate: { type: Number, min: 0, max: 100 },
       attendanceRate: { type: Number, min: 0, max: 100 },
-      finalRemarks: { type: String, maxlength: 2000 },
     },
   },
   { timestamps: true },

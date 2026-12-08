@@ -35,7 +35,6 @@ export async function create(mentorId: string, input: EvaluationInput) {
   allocation.evaluationSummary = {
     ...allocation.evaluationSummary,
     overallScore,
-    finalRemarks: input.remarks,
   };
   await allocation.save();
   if (input.period === "final" && allocation.status === "completed") {
