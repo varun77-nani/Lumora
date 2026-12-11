@@ -36,7 +36,6 @@ export function HomePage() {
         <div className="landing-header-actions">
           <ThemeToggle />
           <Link className="landing-signin" to="/login">Sign in</Link>
-          <Link className="button button-primary" to="/register">Create account</Link>
         </div>
       </header>
 
@@ -48,10 +47,9 @@ export function HomePage() {
             Discover internships, connect with mentors, and keep your career journey moving.
           </p>
           <div className="landing-hero-actions">
-            <Link className="button button-primary" to="/register">
-              Get started <Icon name="arrow" />
+            <Link className="button button-primary" to="/login">
+              Continue with Google <Icon name="arrow" />
             </Link>
-            <Link className="button button-secondary" to="/login">Sign in</Link>
           </div>
           <p className="landing-audience">For students, hiring teams, and mentors.</p>
         </div>

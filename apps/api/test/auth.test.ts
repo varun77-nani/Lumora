@@ -6,7 +6,7 @@ import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { generateSync } from "otplib";
 
-test("authenticator enrollment, login and session revocation", {
+test("Google provisioning, authenticator enrollment, login and session revocation", {
   skip: !process.env.LUMORA_MONGO_URI,
 }, async () => {
   const mongoUri = process.env.LUMORA_MONGO_URI!;
@@ -17,6 +17,8 @@ test("authenticator enrollment, login and session revocation", {
     "test-refresh-secret-for-authentication-only";
 
   const { User } = await import("../src/modules/users/model.js");
+  const { RoleAssignmentAudit } = await import("../src/modules/users/role-audit.model.js");
+  const { StudentProfile } = await import("../src/modules/students/model.js");
   const auth = await import("../src/modules/auth/service.js");
 
   // Use an isolated temporary database in the same MongoDB cluster.
@@ -25,6 +27,21 @@ test("authenticator enrollment, login and session revocation", {
   await mongoose.connect(mongoUri, { dbName });
 
   try {
+    const googleEmail = `google-${randomUUID()}@example.test`;
+    const [googleUser, concurrentGoogleUser] = await Promise.all([
+      auth.provisionGoogleUser(googleEmail, "Google Student"),
+      auth.provisionGoogleUser(googleEmail, "Google Student"),
+    ]);
+
+    assert.equal(String(googleUser._id), String(concurrentGoogleUser._id));
+    assert.equal(googleUser.role, "student");
+    assert.equal(googleUser.isVerified, true);
+    assert.equal(await StudentProfile.countDocuments({ userId: googleUser._id }), 1);
+    assert.equal(await RoleAssignmentAudit.countDocuments({
+      userId: googleUser._id,
+      source: "google-signin",
+    }), 1);
+
     const user = await User.create({
       name: "Test Student",
       email: `student-${randomUUID()}@example.test`,

@@ -66,12 +66,12 @@ passphrase, especially in shared or deployed environments.
 
 ## Implemented workflows
 
-- Registration for public roles and native email/password sign-in with
-  optional Firebase Google sign-in for existing accounts with verified email,
-  optional Google Authenticator TOTP enrollment from account security settings,
+- Verified Firebase Google sign-in, which creates first-time users as students.
+  Native email/password authentication remains available through the API.
+  Optional Google Authenticator TOTP enrollment from account security settings,
   six-digit verification on sign-ins only when enabled, Lumora JWT access
-  tokens, rotating refresh-token cookies, role authorization, rate limits,
-  and SMTP password recovery.
+  tokens, rotating refresh-token cookies, role authorization, rate limits, and
+  SMTP password recovery.
 - Student and company profiles; internship draft creation, company verification
   and publishing, public search, application submission, and company review.
 - Allocation of selected applicants, company assignment of mentors to
@@ -210,9 +210,10 @@ the Firebase authorized domains. Set the `VITE_FIREBASE_*` web-app values and
 matching `FIREBASE_PROJECT_ID` in the root `.env`. The API also needs a Firebase
 service account, preferably at
 `apps/api/secrets/firebase-service-account.json` (keep this file out of Git).
-Google sign-in matches an existing Lumora account by its verified email; new
-users must register first. The Google flow still requires Google Authenticator
-enrollment or verification.
+Google sign-in creates a student account for a first-time user with a verified
+email. Existing accounts are matched by verified email, and their roles and
+account status are preserved. The Google flow still requires Google
+Authenticator enrollment or verification.
 
 ### In-app reminders
 

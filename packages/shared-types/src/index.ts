@@ -63,7 +63,7 @@ export interface RoleAuditInfo {
   role: Role;
   action: "granted" | "revoked";
   actorId: string;
-  source: "registration" | "role-request" | "admin-revocation";
+  source: "registration" | "google-signin" | "role-request" | "admin-revocation";
   reason?: string;
   createdAt: string;
 }

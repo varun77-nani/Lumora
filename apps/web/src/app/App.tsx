@@ -14,7 +14,6 @@ import { ThemeProvider } from "../components/ThemeToggle";
 import { HomePage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "../pages/PasswordRecoveryPages";
-import { RegisterPage } from "../pages/RegisterPage";
 import { SecurityPage } from "../pages/SecurityPage";
 import { DocumentsPage } from "../pages/DocumentsPage";
 import {
@@ -74,7 +73,7 @@ function AppRoutes() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/register" element={<Navigate to="/login" replace />} />
         <Route path="/verify/:hash" element={<CertificateVerificationPage />} />
 
         <Route element={<RoleGuard role="student" />}>

@@ -166,6 +166,51 @@ export async function login(input: LoginInput) {
   return loginChallenge(user);
 }
 
+export async function provisionGoogleUser(email: string, name?: string): Promise<UserDocument> {
+  const normalizedEmail = email.toLowerCase();
+  const existingUser = await User.findOne({ email: normalizedEmail })
+    .select("+twoFactorSecret +credentialVersion");
+  if (existingUser) return existingUser;
+
+  const googleUser = new User({
+    name: name?.trim() || normalizedEmail.split("@")[0],
+    email: normalizedEmail,
+    role: "student",
+    roles: ["student"],
+    isVerified: true,
+  });
+  try {
+    await googleUser.save();
+  } catch (error) {
+    if (
+      typeof error !== "object"
+      || error === null
+      || !("code" in error)
+      || error.code !== 11000
+    ) {
+      throw error;
+    }
+    const concurrentUser = await User.findOne({ email: normalizedEmail })
+      .select("+twoFactorSecret +credentialVersion");
+    if (!concurrentUser) throw error;
+    return concurrentUser;
+  }
+
+  await ensureRoleProfile(googleUser._id, googleUser.name, "student");
+  await RoleAssignmentAudit.create({
+    userId: googleUser._id,
+    role: "student",
+    action: "granted",
+    actorId: googleUser._id,
+    source: "google-signin",
+    reason: "Initial role granted at Google sign-in",
+  });
+  const createdUser = await User.findById(googleUser._id)
+    .select("+twoFactorSecret +credentialVersion");
+  if (!createdUser) throw new AppError(500, "Google account could not be loaded");
+  return createdUser;
+}
+
 export async function loginWithGoogle(idToken: string) {
   const firebaseAuth = getFirebaseAdminAuth();
   let identity: Awaited<ReturnType<typeof firebaseAuth.verifyIdToken>>;
@@ -182,9 +227,7 @@ export async function loginWithGoogle(idToken: string) {
     throw new AppError(401, "Use a Google account with a verified email address");
   }
 
-  const user = await User.findOne({ email: identity.email.toLowerCase() })
-    .select("+twoFactorSecret +credentialVersion");
-  if (!user) throw new AppError(404, "No Lumora account matches this Google account. Register first.");
+  const user = await provisionGoogleUser(identity.email, identity.name);
   if (user.status !== "active") throw new AppError(403, "Account is suspended");
   return loginChallenge(user);
 }

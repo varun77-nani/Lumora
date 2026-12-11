@@ -6,7 +6,7 @@ export interface RoleAssignmentAuditDocument extends Document {
   role: Role;
   action: "granted" | "revoked";
   actorId: Types.ObjectId;
-  source: "registration" | "role-request" | "admin-revocation";
+  source: "registration" | "google-signin" | "role-request" | "admin-revocation";
   reason?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -20,7 +20,7 @@ const roleAssignmentAuditSchema = new Schema<RoleAssignmentAuditDocument>(
     actorId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     source: {
       type: String,
-      enum: ["registration", "role-request", "admin-revocation"],
+      enum: ["registration", "google-signin", "role-request", "admin-revocation"],
       required: true,
     },
     reason: { type: String, trim: true, maxlength: 1000 },

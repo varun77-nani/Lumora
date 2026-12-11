@@ -1,17 +1,15 @@
 import { useState, type FormEvent } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import type { AuthUser } from "@lumora/shared-types";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import {
   completeSignIn,
   completeTwoFactorEnrollment,
-  signIn,
   signInWithGoogle,
   type TwoFactorChallenge,
 } from "../features/auth/authSlice";
 import { LogoMark } from "../components/LogoMark";
-import { PasswordInput } from "../components/PasswordInput";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { apiRequest } from "../lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "../lib/firebase";
@@ -62,6 +60,7 @@ export function LoginPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (step.mode === "credentials") return;
     const form = new FormData(event.currentTarget);
     setFormError(null);
     setNotice(null);
@@ -78,23 +77,12 @@ export function LoginPage() {
         return;
       }
 
-      if (step.mode === "enroll") {
-        const result = await dispatch(completeTwoFactorEnrollment({
-          challengeToken: step.challengeToken,
-          code: String(form.get("code") ?? ""),
-        }));
-        if (completeTwoFactorEnrollment.fulfilled.match(result)) {
-          navigate(getReturnLocation(result.payload.role), { replace: true });
-        }
-        return;
-      }
-
-      const result = await dispatch(signIn({
-        email: String(form.get("email") ?? ""),
-        password: String(form.get("password") ?? ""),
+      const result = await dispatch(completeTwoFactorEnrollment({
+        challengeToken: step.challengeToken,
+        code: String(form.get("code") ?? ""),
       }));
-      if (signIn.fulfilled.match(result)) {
-        await finishSignIn(result.payload);
+      if (completeTwoFactorEnrollment.fulfilled.match(result)) {
+        navigate(getReturnLocation(result.payload.role), { replace: true });
       }
     } catch (submitError) {
       setFormError(submitError instanceof Error ? submitError.message : "Unable to sign in");
@@ -148,37 +136,33 @@ export function LoginPage() {
             <code className="totp-secret">{step.secret}</code>
           </div>
         )}
-        {step.mode !== "credentials" ? (
+        {step.mode !== "credentials" && (
           <label>
             Google Authenticator code
             <input name="code" type="text" inputMode="numeric" autoComplete="one-time-code"
               pattern="[0-9]{6}" maxLength={6} required autoFocus />
           </label>
-        ) : (
-          <>
-            <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-            <label>Password<PasswordInput aria-label="Password" name="password" autoComplete="current-password" required /></label>
-          </>
         )}
         {(formError ?? error) && <p className="error-message" role="alert">{formError ?? error}</p>}
-        <button className="button button-primary" disabled={busy}>
-          {busy ? "Please wait…" : isEnrollment ? "Verify and finish setup" : isVerifying ? "Verify and sign in" : "Sign in"}
-        </button>
         {step.mode === "credentials" && (
           <>
-            <div className="auth-divider"><span>or</span></div>
             <button
-              className="button button-secondary"
+              className="button button-primary"
               type="button"
               disabled={busy || !isFirebaseConfigured()}
               onClick={() => void continueWithGoogle()}
             >
-              Continue with Google
+              {busy ? "Please wait…" : "Sign in with Google"}
             </button>
             {!isFirebaseConfigured() && (
               <p className="form-note">Configure the Firebase web app values in the root .env file to enable Google sign-in.</p>
             )}
           </>
+        )}
+        {step.mode !== "credentials" && (
+          <button className="button button-primary" disabled={busy}>
+            {busy ? "Please wait…" : isEnrollment ? "Verify and finish setup" : "Verify and sign in"}
+          </button>
         )}
         {step.mode !== "credentials"
           ? <button
@@ -192,7 +176,7 @@ export function LoginPage() {
           >
             Back to sign in
           </button>
-          : <p className="form-note">New to Lumora? <Link to="/register">Create an account</Link></p>}
+          : null}
       </form>
     </AuthFrame>
   );
