@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 
 const storageKey = "lumora_cookie_preferences";
 const preferenceEvent = "lumora-cookie-preferences";
@@ -46,6 +47,9 @@ export function CookieBanner() {
       <div>
         <p>We use essential cookies to keep Lumora working and remember your preferences.</p>
         <p className="muted">No optional analytics or marketing cookies are currently configured.</p>
+        <p className="cookie-policy-links">
+          Read our <Link to="/cookies">Cookie Policy</Link> and <Link to="/privacy">Privacy Policy</Link>.
+        </p>
         {error && <p className="error-message" role="alert">Your choice could not be saved in this browser.</p>}
       </div>
       <div className="cookie-actions">

@@ -43,7 +43,6 @@ export function PublicFooter() {
           <Link to="/terms">Terms and Conditions</Link>
           <Link to="/privacy">Privacy Policy</Link>
           <Link to="/cookies">Cookie Policy</Link>
-          <Link to="/cookie-preferences">Cookie preferences</Link>
         </nav>
       </div>
       <div className="public-footer-bottom">

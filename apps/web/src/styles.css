@@ -2264,6 +2264,8 @@ body { background: var(--color-bg); }
 .cookie-banner { position: fixed; right: 20px; bottom: 20px; left: 20px; z-index: 100; display: flex; align-items: center; justify-content: space-between; gap: 20px; max-width: 1050px; margin: auto; padding: 16px 18px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); box-shadow: 0 4px 18px rgba(0, 0, 0, .1); }
 .cookie-banner p { margin: 0; font-size: 13px; line-height: 1.5; }
 .cookie-banner .muted { margin-top: 4px; font-size: 12px; }
+.cookie-banner .cookie-policy-links { margin-top: 4px; font-size: 12px; }
+.cookie-policy-links a { color: var(--color-accent); text-decoration: underline; }
 .cookie-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .auth-public-links { margin-top: 20px; }
 .auth-public-links p { margin: 10px 0; }
