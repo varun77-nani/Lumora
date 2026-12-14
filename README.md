@@ -123,6 +123,24 @@ This is not a production-complete platform. In particular:
 Do not treat a feature as complete solely because it appears in the blueprint;
 verify its implementation and tests before relying on it.
 
+### Public pages and policy drafts
+
+The public website is available at `/`, with Google sign-in at `/login` and
+`/signup`. Draft policy pages are available at `/terms`, `/privacy`, and
+`/cookies`; visitors can revisit their choice at `/cookie-preferences`. The
+banner records an essential-only preference in browser storage. No optional
+analytics or marketing trackers are configured by the current web application.
+
+The policies are drafts, not final legal advice. Before publication, the project
+owner must confirm the operator's full legal identity, retention and deletion
+procedures, verify the deployed services and storage practices, and have the
+terms reviewed. Policy acceptance is not currently collected or enforced.
+The web app keeps its Lumora access token in memory and removes the old
+`lumora_at` local-storage entry on startup. It restores sessions through the
+HttpOnly refresh cookie. Individual-device session management has not been
+implemented. Refreshes are serialized across tabs when the Web Locks API is
+available; browsers without Web Locks can encounter concurrent refresh races.
+
 ### Student profile
 
 Students can edit their phone, location, bio, education, skills, interests,

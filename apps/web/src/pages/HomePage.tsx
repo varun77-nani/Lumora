@@ -1,136 +1,82 @@
 import { Link } from "react-router-dom";
-import { Icon } from "../components/Icon";
-import { LogoMark } from "../components/LogoMark";
-import { ThemeToggle } from "../components/ThemeToggle";
+import {
+  BarChart3, BriefcaseBusiness, CalendarCheck, CheckSquare, ClipboardCheck,
+  FileCheck2, FileSearch, GraduationCap, ListChecks, Users,
+} from "lucide-react";
+import { PublicFooter, PublicHeader } from "../components/PublicLayout";
 
 const features = [
-  {
-    icon: "internships",
-    title: "Find the right opportunity",
-    description: "Explore internships and understand the role before you apply.",
-  },
-  {
-    icon: "applications",
-    title: "Keep every application clear",
-    description: "See where each application stands and what needs your attention.",
-  },
-  {
-    icon: "tasks",
-    title: "Stay on top of the work",
-    description: "Keep tasks, documents, and progress together throughout the placement.",
-  },
-] as const;
+  { icon: BriefcaseBusiness, title: "Internship discovery", text: "Explore available opportunities and filter by what matters to you." },
+  { icon: FileCheck2, title: "Applications", text: "Apply and follow the progress of each application." },
+  { icon: FileSearch, title: "Resume analysis", text: "Review the information extracted from your resume." },
+  { icon: GraduationCap, title: "Internship matching", text: "Find recommendations based on your profile and resume." },
+  { icon: Users, title: "Mentor guidance", text: "Stay connected with mentors during your internship." },
+  { icon: ListChecks, title: "Task management", text: "Keep assigned work, submissions and feedback together." },
+  { icon: CalendarCheck, title: "Attendance", text: "Record check-ins and review your attendance history." },
+  { icon: ClipboardCheck, title: "Evaluations", text: "See feedback on your internship performance." },
+  { icon: CheckSquare, title: "Certificates", text: "Access eligible internship completion certificates." },
+  { icon: BarChart3, title: "Progress tracking", text: "See an overview of your internship activity." },
+];
+
+const steps = [
+  "Students create their profiles.",
+  "Students discover and apply for internships.",
+  "Companies review applications.",
+  "Mentors guide students.",
+  "Students complete tasks and track progress.",
+  "Companies and mentors evaluate performance.",
+];
 
 export function HomePage() {
   return (
-    <main className="landing-page">
-      <header className="landing-header">
-        <a className="brand" href="/">
-          <LogoMark />
-          <span>Lumora</span>
-        </a>
-        <nav className="landing-nav" aria-label="Main navigation">
-          <a href="#workspace">The workspace</a>
-          <a href="#how-it-works">How it helps</a>
-        </nav>
-        <div className="landing-header-actions">
-          <ThemeToggle />
-          <Link className="landing-signin" to="/login">Sign in</Link>
-        </div>
-      </header>
-
-      <section className="landing-hero" id="workspace">
-        <div className="landing-copy">
-          <p className="landing-eyebrow"><span aria-hidden="true" /> Internship management, made clearer</p>
-          <h1>Build experience. Find your direction.</h1>
-          <p className="landing-description">
-            Discover internships, connect with mentors, and keep your career journey moving.
-          </p>
-          <div className="landing-hero-actions">
-            <Link className="button button-primary" to="/login">
-              Continue with Google <Icon name="arrow" />
-            </Link>
-          </div>
-          <p className="landing-audience">For students, hiring teams, and mentors.</p>
-        </div>
-
-        <div className="landing-preview" aria-label="Illustration of the Lumora workspace">
-          <div className="preview-window">
-            <div className="preview-topbar">
-              <span className="preview-brand">
-                <LogoMark className="preview-brand-mark" />
-                Lumora
-              </span>
-              <span className="preview-context">Student workspace</span>
-              <span className="preview-avatar" aria-hidden="true">S</span>
+    <div className="public-site">
+      <PublicHeader />
+      <main>
+        <section className="public-hero">
+          <div>
+            <p className="eyebrow">YOUR INTERNSHIP WORKSPACE</p>
+            <h1>Build experience. Find your direction.</h1>
+            <p>Discover internships, connect with mentors, and keep your career journey moving.</p>
+            <div className="public-hero-actions">
+              <a className="button button-secondary" href="#about">Explore Lumora</a>
+              <Link className="button button-primary" to="/signup">Get started</Link>
             </div>
-            <div className="preview-layout">
-              <aside className="preview-sidebar" aria-hidden="true">
-                <span className="preview-nav-item active"><Icon name="overview" /> Overview</span>
-                <span className="preview-nav-item"><Icon name="internships" /> Internships</span>
-                <span className="preview-nav-item"><Icon name="applications" /> Applications</span>
-                <span className="preview-nav-item"><Icon name="tasks" /> Tasks</span>
-                <span className="preview-nav-item"><Icon name="documents" /> Documents</span>
-              </aside>
-              <div className="preview-main">
-                <div className="preview-heading">
-                  <div>
-                    <span className="preview-overline">STUDENT WORKSPACE</span>
-                    <h2>Your internship overview</h2>
-                  </div>
-                  <span className="preview-date">Overview</span>
-                </div>
-                <div className="preview-metrics">
-                  <div><span>Total applications</span><strong>—</strong></div>
-                  <div><span>In review</span><strong>—</strong></div>
-                  <div><span>Approved</span><strong>—</strong></div>
-                </div>
-                <div className="preview-panel">
-                  <div className="preview-panel-heading">
-                    <div>
-                      <strong>Recent applications</strong>
-                    </div>
-                    <span className="preview-panel-link">View all</span>
-                  </div>
-                  <p className="preview-empty">Your applications will appear here once you apply.</p>
-                </div>
-                <div className="preview-panel">
-                  <div className="preview-panel-heading">
-                    <strong>Upcoming tasks</strong>
-                    <span className="preview-panel-link">Open tasks</span>
-                  </div>
-                  <p className="preview-empty">No upcoming tasks.</p>
-                </div>
-              </div>
-            </div>
-            <p className="preview-caption">A preview of the Lumora workspace</p>
           </div>
-        </div>
-      </section>
-
-      <section className="landing-features" id="how-it-works">
-        <div className="landing-section-heading">
-          <p className="eyebrow">A better-organized internship journey</p>
-          <h2>Less chasing details. More room to grow.</h2>
-        </div>
-        <div className="landing-feature-grid">
-          {features.map((feature) => (
-            <article className="landing-feature" key={feature.title}>
-              <span className="landing-feature-icon"><Icon name={feature.icon} /></span>
-              <h3>{feature.title}</h3>
-              <p>{feature.description}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <footer className="landing-footer">
-        <a className="brand" href="/">
-          <LogoMark />
-          <span>Lumora</span>
-        </a>
-        <span>One workspace for the internship journey.</span>
-      </footer>
-    </main>
+          <div className="public-preview" aria-label="Example of the Lumora workspace">
+            <div className="public-preview-heading"><strong>Internship workspace</strong><span>Overview</span></div>
+            <div className="public-preview-row"><BriefcaseBusiness aria-hidden="true" /><div><strong>Opportunities</strong><span>Discover and apply for internships</span></div></div>
+            <div className="public-preview-row"><ListChecks aria-hidden="true" /><div><strong>Your work</strong><span>Manage tasks and feedback</span></div></div>
+            <div className="public-preview-row"><BarChart3 aria-hidden="true" /><div><strong>Progress</strong><span>Follow your internship journey</span></div></div>
+          </div>
+        </section>
+        <section className="public-section public-about" id="about">
+          <p className="eyebrow">ABOUT LUMORA</p>
+          <h2>A clearer way to manage internships</h2>
+          <p>Lumora brings students, companies and mentors together, from finding an opportunity to tracking work and completing an internship.</p>
+        </section>
+        <section className="public-section" id="features">
+          <p className="eyebrow">FEATURES</p>
+          <h2>Everything in its place</h2>
+          <p className="public-section-intro">The tools you need throughout the internship journey.</p>
+          <div className="public-feature-grid">
+            {features.map(({ icon: FeatureIcon, title, text }) => (
+              <article className="public-feature" key={title}>
+                <FeatureIcon size={20} aria-hidden="true" />
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+        <section className="public-section public-steps-section" id="how-it-works">
+          <p className="eyebrow">HOW IT WORKS</p>
+          <h2>From application to experience</h2>
+          <ol className="public-steps">
+            {steps.map((step, index) => <li key={step}><span>{index + 1}</span>{step}</li>)}
+          </ol>
+        </section>
+      </main>
+      <PublicFooter />
+    </div>
   );
 }

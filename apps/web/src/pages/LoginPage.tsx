@@ -1,16 +1,21 @@
-import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import type { AuthUser } from "@lumora/shared-types";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import {
   completeSignIn,
   completeTwoFactorEnrollment,
+  clearAuthError,
+  registerAccount,
+  signIn,
   signInWithGoogle,
   type TwoFactorChallenge,
 } from "../features/auth/authSlice";
 import { LogoMark } from "../components/LogoMark";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { PasswordInput } from "../components/PasswordInput";
+import { PublicFooter } from "../components/PublicLayout";
 import { apiRequest } from "../lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "../lib/firebase";
 import type { ReactNode } from "react";
@@ -20,7 +25,7 @@ type LoginStep =
   | { mode: "verify"; challengeToken: string }
   | { mode: "enroll"; challengeToken: string; secret: string; qrCodeDataUrl: string };
 
-export function LoginPage() {
+export function LoginPage({ signup = false }: { signup?: boolean }) {
   const dispatch = useAppDispatch();
   const { user, error } = useAppSelector((state) => state.auth);
   const location = useLocation();
@@ -29,6 +34,11 @@ export function LoginPage() {
   const [step, setStep] = useState<LoginStep>({ mode: "credentials" });
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState((location.state as { notice?: string } | null)?.notice ?? null);
+
+  useEffect(() => {
+    dispatch(clearAuthError());
+    setFormError(null);
+  }, [dispatch, signup]);
 
   if (user) return <Navigate to={`/${user.role}`} replace />;
 
@@ -60,12 +70,35 @@ export function LoginPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (step.mode === "credentials") return;
+    if (busy) return;
     const form = new FormData(event.currentTarget);
     setFormError(null);
     setNotice(null);
     setBusy(true);
     try {
+      if (step.mode === "credentials") {
+        const email = String(form.get("email") ?? "").trim();
+        const password = String(form.get("password") ?? "");
+        if (signup) {
+          if (password !== String(form.get("confirmPassword") ?? "")) {
+            setFormError("Passwords do not match.");
+            return;
+          }
+          const roleValue = form.get("role");
+          const role = roleValue === "company" || roleValue === "mentor" ? roleValue : "student";
+          await dispatch(registerAccount({
+            name: String(form.get("name") ?? "").trim(), email, password, role,
+          })).unwrap();
+          navigate("/login", {
+            replace: true,
+            state: { notice: "Account created. Sign in with your email and password." },
+          });
+          return;
+        }
+        const result = await dispatch(signIn({ email, password })).unwrap();
+        await finishSignIn(result);
+        return;
+      }
       if (step.mode === "verify") {
         const result = await dispatch(completeSignIn({
           challengeToken: step.challengeToken,
@@ -85,7 +118,7 @@ export function LoginPage() {
         navigate(getReturnLocation(result.payload.role), { replace: true });
       }
     } catch (submitError) {
-      setFormError(submitError instanceof Error ? submitError.message : "Unable to sign in");
+      setFormError(typeof submitError === "string" ? submitError : submitError instanceof Error ? submitError.message : "Unable to sign in");
     } finally {
       setBusy(false);
     }
@@ -120,15 +153,43 @@ export function LoginPage() {
 
   return (
     <AuthFrame
-      title={isEnrollment ? "Set up Google Authenticator" : isVerifying ? "Verify your identity" : "Welcome back"}
+      title={isEnrollment ? "Set up Google Authenticator" : isVerifying ? "Verify your identity" : signup ? "Create your account" : "Welcome back"}
       subtitle={isEnrollment
         ? "Scan the QR code with Google Authenticator, then enter its current 6-digit code."
         : isVerifying
           ? "Enter the current 6-digit code from Google Authenticator."
-          : "Sign in to continue to Lumora."}
+          : signup ? "Create your account, then complete your profile." : "Sign in to continue to Lumora."}
     >
       <form className="form" onSubmit={submit}>
         {notice && step.mode === "credentials" && <p className="success-message" role="status">{notice}</p>}
+        {step.mode === "credentials" && (
+          <>
+            {signup && <label>Full name
+              <input name="name" autoComplete="name" minLength={2} maxLength={120} required />
+            </label>}
+            <label>Email
+              <input name="email" type="email" autoComplete="email" maxLength={254} required />
+            </label>
+            <label>Password
+              <PasswordInput name="password" autoComplete={signup ? "new-password" : "current-password"}
+                minLength={signup ? 6 : 1} maxLength={128} required />
+            </label>
+            {signup && <>
+              <label>Confirm password
+                <PasswordInput name="confirmPassword" autoComplete="new-password" minLength={6} maxLength={128} required />
+              </label>
+              <label>Role
+                <select name="role" defaultValue="student">
+                  <option value="student">Student</option>
+                  <option value="company">Company</option>
+                  <option value="mentor">Mentor</option>
+                </select>
+              </label>
+              <p className="form-note">Passwords must be at least six characters. Company and mentor access requires approval.</p>
+            </>}
+            {!signup && <p className="form-note"><Link to="/forgot-password">Forgot password?</Link></p>}
+          </>
+        )}
         {isEnrollment && (
           <div className="login-setup">
             <img className="totp-qr" src={step.qrCodeDataUrl} alt="Google Authenticator setup QR code" />
@@ -146,13 +207,17 @@ export function LoginPage() {
         {(formError ?? error) && <p className="error-message" role="alert">{formError ?? error}</p>}
         {step.mode === "credentials" && (
           <>
+            <button className="button button-primary" type="submit" disabled={busy}>
+              {busy ? "Please wait…" : signup ? "Create account" : "Sign in"}
+            </button>
+            <div className="auth-divider">or</div>
             <button
-              className="button button-primary"
+              className="button button-secondary"
               type="button"
               disabled={busy || !isFirebaseConfigured()}
               onClick={() => void continueWithGoogle()}
             >
-              {busy ? "Please wait…" : "Sign in with Google"}
+              {busy ? "Please wait…" : "Continue with Google"}
             </button>
             {!isFirebaseConfigured() && (
               <p className="form-note">Configure the Firebase web app values in the root .env file to enable Google sign-in.</p>
@@ -178,6 +243,15 @@ export function LoginPage() {
           </button>
           : null}
       </form>
+      {step.mode === "credentials" && (
+        <div className="auth-public-links">
+          {signup && <p className="muted">New accounts start with student access. You can request company or mentor access from your settings.</p>}
+          <p className="muted">Read our <Link to="/terms">Terms and Conditions</Link> and <Link to="/privacy">Privacy Policy</Link>.</p>
+          <p className="muted">{signup ? "Already have an account? " : "New to Lumora? "}
+            <Link to={signup ? "/login" : "/signup"}>{signup ? "Log in" : "Create an account"}</Link>
+          </p>
+        </div>
+      )}
     </AuthFrame>
   );
 }
@@ -188,6 +262,7 @@ export function AuthFrame({ title, subtitle, children }: {
   children: ReactNode;
 }) {
   return (
+    <div className="public-site">
     <main className="auth-page">
       <div className="auth-layout">
         <aside className="auth-aside">
@@ -213,5 +288,7 @@ export function AuthFrame({ title, subtitle, children }: {
         </section>
       </div>
     </main>
+    <PublicFooter />
+    </div>
   );
 }

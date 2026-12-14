@@ -12,6 +12,8 @@ import { RoleGuard } from "../routes/RoleGuard";
 import { RoleLayout } from "../layouts/RoleLayout";
 import { ThemeProvider } from "../components/ThemeToggle";
 import { HomePage } from "../pages/HomePage";
+import { CookieBanner } from "../components/CookieConsent";
+import { CookiePreferencesPage, PolicyPage } from "../pages/PolicyPages";
 import { LoginPage } from "../pages/LoginPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "../pages/PasswordRecoveryPages";
 import { SecurityPage } from "../pages/SecurityPage";
@@ -68,9 +70,15 @@ function AppRoutes() {
     <BrowserRouter>
       <SessionBootstrap />
       <SocketBootstrap />
+      <CookieBanner />
       <Routes>
         <Route path="/" element={<HomePage />} />
-        <Route path="/login" element={<LoginPage />} />
+        <Route path="/login" element={<LoginPage key="login" />} />
+        <Route path="/signup" element={<LoginPage key="signup" signup />} />
+        <Route path="/terms" element={<PolicyPage kind="terms" />} />
+        <Route path="/privacy" element={<PolicyPage kind="privacy" />} />
+        <Route path="/cookies" element={<PolicyPage kind="cookies" />} />
+        <Route path="/cookie-preferences" element={<CookiePreferencesPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/register" element={<Navigate to="/login" replace />} />

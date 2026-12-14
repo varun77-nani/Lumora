@@ -1,13 +1,17 @@
 import type { AuthUser } from "@lumora/shared-types";
 
 const apiBase = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
-let accessToken = localStorage.getItem("lumora_at");
+let accessToken: string | null = null;
 let refreshInFlight: Promise<boolean> | undefined;
+
+try {
+  localStorage.removeItem("lumora_at");
+} catch (error) {
+  console.error("Could not remove the legacy stored access token", error);
+}
 
 export function setAccessToken(token: string | null): void {
   accessToken = token;
-  if (token) localStorage.setItem("lumora_at", token);
-  else localStorage.removeItem("lumora_at");
 }
 
 export function getAccessToken(): string | null {
@@ -36,7 +40,7 @@ async function readJson<T>(response: Response): Promise<T | null> {
 
 async function refreshAccessToken(): Promise<boolean> {
   if (!refreshInFlight) {
-    refreshInFlight = (async () => {
+    const refresh = async () => {
       const response = await fetch(`${apiBase}/auth/refresh`, {
         method: "POST",
         credentials: "include",
@@ -67,7 +71,10 @@ async function refreshAccessToken(): Promise<boolean> {
       }
       setAccessToken(result.data.accessToken);
       return true;
-    })().finally(() => {
+    };
+    refreshInFlight = Promise.resolve(navigator.locks
+      ? navigator.locks.request("lumora-refresh", refresh)
+      : refresh()).finally(() => {
       refreshInFlight = undefined;
     });
   }

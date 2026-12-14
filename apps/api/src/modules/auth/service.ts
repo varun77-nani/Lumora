@@ -158,7 +158,7 @@ export async function register(input: RegisterInput) {
 
 export async function login(input: LoginInput) {
   const user = await User.findOne({ email: input.email.toLowerCase() })
-    .select("+passwordHash +twoFactorSecret +credentialVersion");
+    .select("+passwordHash +twoFactorSecret +refreshTokenVersion +credentialVersion");
   if (!user?.passwordHash || !(await bcrypt.compare(input.password, user.passwordHash))) {
     throw new AppError(401, "Invalid email or password");
   }
@@ -169,7 +169,7 @@ export async function login(input: LoginInput) {
 export async function provisionGoogleUser(email: string, name?: string): Promise<UserDocument> {
   const normalizedEmail = email.toLowerCase();
   const existingUser = await User.findOne({ email: normalizedEmail })
-    .select("+twoFactorSecret +credentialVersion");
+    .select("+twoFactorSecret +refreshTokenVersion +credentialVersion");
   if (existingUser) return existingUser;
 
   const googleUser = new User({
@@ -191,7 +191,7 @@ export async function provisionGoogleUser(email: string, name?: string): Promise
       throw error;
     }
     const concurrentUser = await User.findOne({ email: normalizedEmail })
-      .select("+twoFactorSecret +credentialVersion");
+      .select("+twoFactorSecret +refreshTokenVersion +credentialVersion");
     if (!concurrentUser) throw error;
     return concurrentUser;
   }
@@ -206,7 +206,7 @@ export async function provisionGoogleUser(email: string, name?: string): Promise
     reason: "Initial role granted at Google sign-in",
   });
   const createdUser = await User.findById(googleUser._id)
-    .select("+twoFactorSecret +credentialVersion");
+    .select("+twoFactorSecret +refreshTokenVersion +credentialVersion");
   if (!createdUser) throw new AppError(500, "Google account could not be loaded");
   return createdUser;
 }
