@@ -127,9 +127,8 @@ verify its implementation and tests before relying on it.
 
 The public website is available at `/`, with Google sign-in at `/login` and
 `/signup`. Draft policy pages are available at `/terms`, `/privacy`, and
-`/cookies`; visitors can access `/cookie-preferences` through the related policy
-links. The
-banner records an essential-only preference in browser storage. No optional
+`/cookies`. The existing `/cookie-preferences` route remains available directly.
+The banner records an essential-only preference in browser storage. No optional
 analytics or marketing trackers are configured by the current web application.
 
 The policies are drafts, not final legal advice. Before publication, the project

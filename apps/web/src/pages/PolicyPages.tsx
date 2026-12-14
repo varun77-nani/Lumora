@@ -46,7 +46,7 @@ const cookies: PolicySection[] = [
   { title: "Authentication cookies", text: "The API uses the HttpOnly lumora_rt refresh cookie for session renewal. Its configured lifetime is seven days; it may end sooner when a session is invalidated. Secure and SameSite settings depend on deployment configuration." },
   { title: "Browser storage", text: "Lumora keeps its access token in memory and removes the legacy lumora_at local-storage entry when the application starts. The selected theme is stored under lumora_theme, and your cookie preference under lumora_cookie_preferences. Local storage remains until it is cleared or changed. Firebase may also use browser storage to support authentication; its exact storage depends on the Firebase configuration and browser." },
   { title: "Optional cookies", text: "No optional analytics or marketing trackers are configured in the application code reviewed for this policy. The project owner should verify the deployed services before publishing this policy." },
-  { title: "Managing your preferences", text: "You can open Cookie preferences using the related policies links below. Essential storage cannot be turned off there because it is needed for the service. You can also clear browser storage in your browser settings, which may sign you out and reset preferences." },
+  { title: "Managing browser storage", text: "Essential storage is needed for the service. You can clear browser storage in your browser settings, which may sign you out and reset preferences." },
   { title: "Contact", text: contactText },
 ];
 
@@ -63,7 +63,6 @@ function PolicyLayout({ title, children }: { title: string; children: React.Reac
           <Link to="/terms">Terms and Conditions</Link>
           <Link to="/privacy">Privacy Policy</Link>
           <Link to="/cookies">Cookie Policy</Link>
-          <Link to="/cookie-preferences">Cookie preferences</Link>
         </nav>
       </main>
       <PublicFooter />
