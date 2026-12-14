@@ -22,7 +22,6 @@ test("Google provisioning, authenticator enrollment, login and session revocatio
   const { StudentProfile } = await import("../src/modules/students/model.js");
   const auth = await import("../src/modules/auth/service.js");
 
-  // Use an isolated temporary database in the same MongoDB cluster.
   const dbName = `la_${randomUUID().replace(/-/g, "").slice(0, 24)}`;
 
   await mongoose.connect(mongoUri, { dbName });
@@ -57,7 +56,6 @@ test("Google provisioning, authenticator enrollment, login and session revocatio
       password: "test-password",
     };
 
-    // First login returns a normal session before 2FA is enabled.
     const first = await auth.login(credentials);
 
     assert.ok(
@@ -65,7 +63,6 @@ test("Google provisioning, authenticator enrollment, login and session revocatio
       "Expected a normal session before 2FA enrollment",
     );
 
-    // Start enrollment using the authenticated user's ID and password.
     const setup = await auth.beginTwoFactorEnrollment(
       user.id,
       { password: credentials.password },
@@ -76,7 +73,6 @@ test("Google provisioning, authenticator enrollment, login and session revocatio
       /^data:image\/png;base64,/,
     );
 
-    // Complete enrollment with a valid current TOTP code.
     const enrollmentTime = Date.now();
 
     const enrollmentCode = generateSync({
@@ -93,7 +89,6 @@ test("Google provisioning, authenticator enrollment, login and session revocatio
     assert.equal(enrollment.enabled, true);
     assert.equal(enrollment.user.id, String(user._id));
 
-    // Reusing enrollment must fail.
     await assert.rejects(() =>
       auth.completeTwoFactorEnrollment(
         user.id,
@@ -102,12 +97,10 @@ test("Google provisioning, authenticator enrollment, login and session revocatio
       ),
     );
 
-    // Verify refresh token rotation.
     const refreshed = await auth.refresh(enrollment.refreshToken);
 
     assert.equal(refreshed.user.id, String(user._id));
 
-    // Login after enrollment must require 2FA.
     const next = await auth.login(credentials);
 
     assert.ok(
@@ -115,7 +108,6 @@ test("Google provisioning, authenticator enrollment, login and session revocatio
       "Expected subsequent login to require two-factor authentication",
     );
 
-    // Wait until the next TOTP time window so the code is not replayed.
     const nextStepAt =
       (Math.floor(enrollmentTime / 30_000) + 1) * 30_000 + 100;
 
@@ -136,7 +128,6 @@ test("Google provisioning, authenticator enrollment, login and session revocatio
 
     assert.equal(session.user.id, String(user._id));
 
-    // Reusing the same login challenge/code must fail.
     await assert.rejects(() =>
       auth.completeTwoFactorLogin(
         next.challengeToken,
@@ -144,7 +135,6 @@ test("Google provisioning, authenticator enrollment, login and session revocatio
       ),
     );
 
-    // Changing credentialVersion revokes existing sessions.
     await User.updateOne(
       { _id: user._id },
       { $inc: { credentialVersion: 1 } },

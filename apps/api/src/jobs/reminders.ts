@@ -44,7 +44,6 @@ async function scan(): Promise<void> {
 }
 
 export async function startReminderWorker(): Promise<() => Promise<void>> {
-  // Production disables Mongoose auto-indexing; fail startup if deduplication cannot be enforced.
   await ensureReminderIndex();
   const worker = new Worker("lumora-reminders", scan, { connection: redis.duplicate() });
   worker.on("failed", (job, error) => console.error(`Reminder scan ${job?.id ?? "unknown"} failed`, error));

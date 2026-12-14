@@ -14,7 +14,7 @@ import {
   type Reminder, type ReminderStore,
 } from "../src/jobs/reminder-logic.js";
 
-const now = new Date("2026-12-07T03:30:00.000Z"); // Monday, 09:00 Kolkata
+const now = new Date("2026-12-07T03:30:00.000Z");
 
 function fixture() {
   const reminders: Reminder[] = [];
