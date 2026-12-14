@@ -211,7 +211,6 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
               </label>
               <p className="form-note">Passwords must be at least six characters. Company and mentor access requires approval.</p>
             </>}
-            {!signup && <p className="form-note"><Link to="/forgot-password">Forgot password?</Link></p>}
           </>
         )}
         {isEnrollment && (
