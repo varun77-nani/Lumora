@@ -123,18 +123,21 @@ This is not a production-complete platform. In particular:
 Do not treat a feature as complete solely because it appears in the blueprint;
 verify its implementation and tests before relying on it.
 
-### Public pages and policy drafts
+### Public pages and policies
 
 The public website is available at `/`, with Google sign-in at `/login` and
-`/signup`. Draft policy pages are available at `/terms`, `/privacy`, and
+`/signup`. The terms are at `/terms`; draft policies are available at `/privacy` and
 `/cookies`. The existing `/cookie-preferences` route remains available directly.
 The banner records an essential-only preference in browser storage. No optional
 analytics or marketing trackers are configured by the current web application.
 
-The policies are drafts, not final legal advice. Before publication, the project
-owner must confirm the operator's full legal identity, retention and deletion
-procedures, verify the deployed services and storage practices, and have the
-terms reviewed. Policy acceptance is not currently collected or enforced.
+New email/password and Google accounts require acceptance of the current terms.
+The account stores the accepted version and timestamp. Existing accounts can
+still sign in without a new acceptance; this does not enforce reacceptance after
+future terms changes. When updating the terms, update `CURRENT_TERMS_VERSION`
+in `packages/shared-types/src/index.ts` and retain prior versions as needed.
+The privacy and cookie policies remain drafts; confirm their content and obtain
+appropriate legal review before publication.
 The web app keeps its Lumora access token in memory and removes the old
 `lumora_at` local-storage entry on startup. It restores sessions through the
 HttpOnly refresh cookie. Individual-device session management has not been

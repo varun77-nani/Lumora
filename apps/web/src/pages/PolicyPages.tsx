@@ -1,34 +1,15 @@
 import { Link } from "react-router-dom";
 import { CookiePreferences } from "../components/CookieConsent";
 import { projectContacts, PublicFooter, PublicHeader } from "../components/PublicLayout";
+import { terms } from "./terms";
 
 type PolicySection = { title: string; text: string };
 
 const contactText = `Project contacts: ${projectContacts.map(({ name, email }) => `${name} (${email})`).join("; ")}.`;
 
-const terms: PolicySection[] = [
-  { title: "Introduction", text: "Lumora is operated by Varun and Dheeraj and helps students, companies and mentors manage internships." },
-  { title: "Acceptance of terms", text: "These terms are a draft for review. The project owner must confirm how and when they take effect before asking users to accept them." },
-  { title: "Account registration", text: "Provide accurate account information and keep your sign-in methods secure. Access to company, mentor and administrator roles is subject to the platform's approval process." },
-  { title: "User responsibilities", text: "Use Lumora responsibly, keep your details current and report suspected misuse to the platform operator." },
-  { title: "Student responsibilities", text: "Provide accurate profile and application information. Review internship details and keep your submitted work and attendance records honest." },
-  { title: "Company responsibilities", text: "Provide accurate internship information, review applications fairly and respect applicants' personal information." },
-  { title: "Mentor responsibilities", text: "Provide appropriate guidance and record task feedback, attendance and evaluations accurately." },
-  { title: "Internship applications", text: "Applications are reviewed by the relevant company. Lumora does not guarantee selection, placement, payment or a particular outcome." },
-  { title: "Platform usage", text: "Use the platform only for legitimate internship-related purposes and in accordance with applicable rules and laws." },
-  { title: "Uploaded documents and content", text: "Upload only content you have permission to share. Your resume, applications and submitted work may be available to authorized people involved in the relevant workflow." },
-  { title: "Intellectual property", text: "You remain responsible for rights in material you upload. The project owner should confirm the applicable intellectual property and content-use terms before publication." },
-  { title: "Prohibited activities", text: "Do not impersonate others, access accounts without permission, interfere with the service, upload harmful files or misuse other people's information." },
-  { title: "Suspension and termination", text: "An administrator may suspend an account. The project owner should confirm the procedures for suspension, appeal and termination." },
-  { title: "Limitation of liability", text: "The project owner must review and provide the applicable limitation of liability before these terms are finalized. Nothing in this draft should be treated as a legal guarantee." },
-  { title: "Changes to terms", text: "The project owner should define how changes will be announced and when revised terms will apply." },
-  { title: "Governing law", text: "The project owner has identified India as the intended governing jurisdiction. This provision requires legal review before the terms are finalized." },
-  { title: "Contact", text: contactText },
-];
-
 const privacy: PolicySection[] = [
   { title: "Information we collect", text: "Lumora can store account, profile and internship activity information that users provide or generate while using the platform." },
-  { title: "Account and authentication", text: "Account information can include your name, email, roles, account status and authentication settings. Lumora supports Google sign-in and native password authentication. Passwords are stored as hashes; authenticator settings are used when two-factor authentication is enabled." },
+  { title: "Account and authentication", text: "Account information can include your name, email, roles, account status, authentication settings, and the terms version and time accepted when you register. Lumora supports Google sign-in and native password authentication. Passwords are stored as hashes; authenticator settings are used when two-factor authentication is enabled." },
   { title: "Profiles and education", text: "Student profiles can include education, skills, interests, experience, certifications and contact details. Company and mentor profiles contain information relevant to their roles." },
   { title: "Resumes and documents", text: "Students may upload resumes for applications and analysis. Users can also upload documents or attachments where supported. Extracted resume details are kept separately from manually entered profile data." },
   { title: "Applications and internship records", text: "Lumora stores applications, allocations, tasks, submissions, attendance, evaluations, certificates, messages and notifications to support the internship workflow." },
@@ -50,14 +31,14 @@ const cookies: PolicySection[] = [
   { title: "Contact", text: contactText },
 ];
 
-function PolicyLayout({ title, children }: { title: string; children: React.ReactNode }) {
+function PolicyLayout({ title, children, draft = true }: { title: string; children: React.ReactNode; draft?: boolean }) {
   return (
     <div className="public-site">
       <PublicHeader />
       <main className="policy-content">
         <p className="eyebrow">LUMORA POLICIES</p>
         <h1>{title}</h1>
-        <p className="muted">Draft - under review.</p>
+        {draft && <p className="muted">Draft - under review.</p>}
         {children}
         <nav className="policy-related" aria-label="Related policies">
           <Link to="/terms">Terms and Conditions</Link>
@@ -74,11 +55,11 @@ export function PolicyPage({ kind }: { kind: "terms" | "privacy" | "cookies" }) 
   const sections = kind === "terms" ? terms : kind === "privacy" ? privacy : cookies;
   const title = kind === "terms" ? "Terms and Conditions" : kind === "privacy" ? "Privacy Policy" : "Cookie Policy";
   return (
-    <PolicyLayout title={title}>
+    <PolicyLayout title={title} draft={kind !== "terms"}>
       {sections.map((section) => (
         <section className="policy-section" key={section.title}>
           <h2>{section.title}</h2>
-          <p>{section.text}</p>
+          <p className={kind === "terms" ? "terms-text" : undefined}>{section.text}</p>
         </section>
       ))}
     </PolicyLayout>

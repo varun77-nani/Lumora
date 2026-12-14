@@ -5,6 +5,7 @@ import test from "node:test";
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { generateSync } from "otplib";
+import { CURRENT_TERMS_VERSION } from "@lumora/shared-types";
 
 test("Google provisioning, authenticator enrollment, login and session revocation", {
   skip: !process.env.LUMORA_MONGO_URI,
@@ -27,12 +28,14 @@ test("Google provisioning, authenticator enrollment, login and session revocatio
   await mongoose.connect(mongoUri, { dbName });
 
   try {
+    await User.init();
     const googleEmail = `google-${randomUUID()}@example.test`;
     const [googleUser, concurrentGoogleUser] = await Promise.all([
-      auth.provisionGoogleUser(googleEmail, "Google Student"),
-      auth.provisionGoogleUser(googleEmail, "Google Student"),
+      auth.provisionGoogleUser(googleEmail, "Google Student", CURRENT_TERMS_VERSION),
+      auth.provisionGoogleUser(googleEmail, "Google Student", CURRENT_TERMS_VERSION),
     ]);
 
+    assert.ok(googleUser && concurrentGoogleUser);
     assert.equal(String(googleUser._id), String(concurrentGoogleUser._id));
     assert.equal(googleUser.role, "student");
     assert.equal(googleUser.isVerified, true);

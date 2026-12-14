@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { CURRENT_TERMS_VERSION } from "@lumora/shared-types";
 import {
   createInternshipSchema,
   documentUploadSchema,
@@ -12,6 +13,7 @@ test("registration accepts public roles and rejects admin self-registration", ()
     email: "sam@example.com",
     password: "123456",
     role: "student",
+    termsVersion: CURRENT_TERMS_VERSION,
   });
   assert.equal(student.success, true);
 
@@ -21,6 +23,7 @@ test("registration accepts public roles and rejects admin self-registration", ()
       email: "sam@example.com",
       password,
       role: "student",
+      termsVersion: CURRENT_TERMS_VERSION,
     });
     assert.equal(result.success, false);
     assert.match(result.error.issues[0].message, /at least six characters/);
@@ -30,12 +33,14 @@ test("registration accepts public roles and rejects admin self-registration", ()
     email: "sam@example.com",
     password: "abcdef",
     role: "student",
+    termsVersion: CURRENT_TERMS_VERSION,
   }).success, true);
   assert.equal(registerSchema.safeParse({
     name: "Sam Student",
     email: "sam@example.com",
     password: "A-longer1",
     role: "student",
+    termsVersion: CURRENT_TERMS_VERSION,
   }).success, true);
 
   const admin = registerSchema.safeParse({
@@ -43,8 +48,16 @@ test("registration accepts public roles and rejects admin self-registration", ()
     email: "admin@example.com",
     password: "123456",
     role: "admin",
+    termsVersion: CURRENT_TERMS_VERSION,
   });
   assert.equal(admin.success, false);
+});
+
+test("registration requires acceptance of the current terms", () => {
+  const account = { name: "Sam Student", email: "sam@example.com", password: "example-password", role: "student" };
+  assert.equal(registerSchema.safeParse(account).success, false);
+  assert.equal(registerSchema.safeParse({ ...account, termsVersion: "outdated" }).success, false);
+  assert.equal(registerSchema.safeParse({ ...account, termsVersion: CURRENT_TERMS_VERSION }).success, true);
 });
 
 test("internship validation rejects a missing deadline and applies defaults", () => {

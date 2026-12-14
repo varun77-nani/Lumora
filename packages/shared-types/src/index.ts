@@ -1,4 +1,5 @@
 export const roles = ["student", "company", "mentor", "admin"] as const;
+export const CURRENT_TERMS_VERSION = "2026-12-14";
 export type Role = (typeof roles)[number];
 export const publicRoles = ["student", "company", "mentor"] as const;
 export type PublicRole = (typeof publicRoles)[number];

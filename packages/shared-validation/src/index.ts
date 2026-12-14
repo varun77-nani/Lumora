@@ -1,11 +1,12 @@
 import { z } from "zod";
-import { documentTypes, publicRoles, roles } from "@lumora/shared-types";
+import { CURRENT_TERMS_VERSION, documentTypes, publicRoles, roles } from "@lumora/shared-types";
 
 export const registerSchema = z.object({
   name: z.string().trim().min(2).max(120),
   email: z.string().trim().email().max(254),
   password: z.string().min(6, "Password must be at least six characters").max(128),
   role: z.enum(publicRoles).default("student"),
+  termsVersion: z.literal(CURRENT_TERMS_VERSION, { errorMap: () => ({ message: "Accept the current Terms and Conditions to create an account" }) }),
 });
 
 export const loginSchema = z.object({

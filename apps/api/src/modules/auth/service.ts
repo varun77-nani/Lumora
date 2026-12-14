@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
 import jwt, { type JwtPayload } from "jsonwebtoken";
-import type { AuthUser, PublicRole, Role, RoleRequestInfo } from "@lumora/shared-types";
+import { CURRENT_TERMS_VERSION, type AuthUser, type PublicRole, type Role, type RoleRequestInfo } from "@lumora/shared-types";
 import type { z } from "zod";
 import {
   loginSchema,
@@ -39,6 +39,8 @@ interface AuthSession {
 type LoginResult = AuthSession | {
   twoFactorRequired: true;
   challengeToken: string;
+} | {
+  termsAcceptanceRequired: true;
 };
 
 const accessTtl = "15m";
@@ -128,12 +130,16 @@ function roleRequestInfo(request: RoleRequestDocument): RoleRequestInfo {
 }
 
 export async function register(input: RegisterInput) {
+  if (input.termsVersion !== CURRENT_TERMS_VERSION) {
+    throw new AppError(400, "Accept the current Terms and Conditions to create an account");
+  }
   const user = new User({
     name: input.name,
     email: input.email,
     passwordHash: await bcrypt.hash(input.password, 12),
     role: "student",
     roles: ["student"],
+    termsAcceptance: { version: CURRENT_TERMS_VERSION, acceptedAt: new Date() },
   });
   await user.save();
   await ensureRoleProfile(user._id, user.name, "student");
@@ -166,11 +172,12 @@ export async function login(input: LoginInput) {
   return loginChallenge(user);
 }
 
-export async function provisionGoogleUser(email: string, name?: string): Promise<UserDocument> {
+export async function provisionGoogleUser(email: string, name?: string, termsVersion?: string): Promise<UserDocument | null> {
   const normalizedEmail = email.toLowerCase();
   const existingUser = await User.findOne({ email: normalizedEmail })
     .select("+twoFactorSecret +refreshTokenVersion +credentialVersion");
   if (existingUser) return existingUser;
+  if (termsVersion !== CURRENT_TERMS_VERSION) return null;
 
   const googleUser = new User({
     name: name?.trim() || normalizedEmail.split("@")[0],
@@ -178,6 +185,7 @@ export async function provisionGoogleUser(email: string, name?: string): Promise
     role: "student",
     roles: ["student"],
     isVerified: true,
+    termsAcceptance: { version: CURRENT_TERMS_VERSION, acceptedAt: new Date() },
   });
   try {
     await googleUser.save();
@@ -211,7 +219,7 @@ export async function provisionGoogleUser(email: string, name?: string): Promise
   return createdUser;
 }
 
-export async function loginWithGoogle(idToken: string) {
+export async function loginWithGoogle(idToken: string, termsVersion?: string) {
   const firebaseAuth = getFirebaseAdminAuth();
   let identity: Awaited<ReturnType<typeof firebaseAuth.verifyIdToken>>;
   try {
@@ -227,7 +235,8 @@ export async function loginWithGoogle(idToken: string) {
     throw new AppError(401, "Use a Google account with a verified email address");
   }
 
-  const user = await provisionGoogleUser(identity.email, identity.name);
+  const user = await provisionGoogleUser(identity.email, identity.name, termsVersion);
+  if (!user) return { termsAcceptanceRequired: true as const };
   if (user.status !== "active") throw new AppError(403, "Account is suspended");
   return loginChallenge(user);
 }

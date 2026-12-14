@@ -4,10 +4,11 @@ import { ApiError, apiRequest, setAccessToken } from "../../lib/api";
 
 type NewAccountRole = Exclude<Role, "admin">;
 interface Credentials { email: string; password: string }
-interface Registration extends Credentials { name: string; role: NewAccountRole }
+interface Registration extends Credentials { name: string; role: NewAccountRole; termsVersion: string }
 export type TwoFactorChallenge =
   | { twoFactorRequired: true; challengeToken: string }
   | { twoFactorSetupRequired: true; challengeToken: string };
+export type GoogleTermsRequired = { termsAcceptanceRequired: true };
 interface AuthState {
   user: AuthUser | null;
   status: "loading" | "ready" | "error";
@@ -64,7 +65,7 @@ export const signIn = createAsyncThunk(
 
 export const signInWithGoogle = createAsyncThunk(
   "auth/signInWithGoogle",
-  async (idToken: string, { rejectWithValue }) => {
+  async ({ idToken, termsVersion }: { idToken: string; termsVersion?: string }, { rejectWithValue }) => {
     try {
       const result = await apiRequest<{
         user?: AuthUser;
@@ -72,10 +73,14 @@ export const signInWithGoogle = createAsyncThunk(
         twoFactorRequired?: true;
         twoFactorSetupRequired?: true;
         challengeToken?: string;
+        termsAcceptanceRequired?: true;
       }>("/auth/google", {
         method: "POST",
-        body: JSON.stringify({ idToken }),
+        body: JSON.stringify({ idToken, termsVersion }),
       });
+      if (result.termsAcceptanceRequired) {
+        return { termsAcceptanceRequired: true } satisfies GoogleTermsRequired;
+      }
       if (result.twoFactorRequired && result.challengeToken) {
         setAccessToken(null);
         return { twoFactorRequired: true, challengeToken: result.challengeToken } satisfies TwoFactorChallenge;
@@ -201,7 +206,7 @@ const authSlice = createSlice({
       })
       .addCase(signInWithGoogle.pending, (state) => { state.error = null; })
       .addCase(signInWithGoogle.fulfilled, (state, action) => {
-        if ("twoFactorRequired" in action.payload || "twoFactorSetupRequired" in action.payload) {
+        if ("twoFactorRequired" in action.payload || "twoFactorSetupRequired" in action.payload || "termsAcceptanceRequired" in action.payload) {
           state.user = null;
         } else {
           state.user = action.payload;

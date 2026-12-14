@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
-import type { AuthUser } from "@lumora/shared-types";
+import { CURRENT_TERMS_VERSION, type AuthUser } from "@lumora/shared-types";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import {
   completeSignIn,
@@ -34,6 +34,8 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
   const [step, setStep] = useState<LoginStep>({ mode: "credentials" });
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState((location.state as { notice?: string } | null)?.notice ?? null);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [pendingGoogleToken, setPendingGoogleToken] = useState<string | null>(null);
 
   useEffect(() => {
     dispatch(clearAuthError());
@@ -68,9 +70,16 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
       : `/${role}`;
   }
 
+  function requireTerms(): boolean {
+    if (termsAccepted) return true;
+    window.alert("Please accept the Terms and Conditions to create an account.");
+    return false;
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    if (signup && step.mode === "credentials" && !requireTerms()) return;
     const form = new FormData(event.currentTarget);
     setFormError(null);
     setNotice(null);
@@ -87,7 +96,7 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
           const roleValue = form.get("role");
           const role = roleValue === "company" || roleValue === "mentor" ? roleValue : "student";
           await dispatch(registerAccount({
-            name: String(form.get("name") ?? "").trim(), email, password, role,
+            name: String(form.get("name") ?? "").trim(), email, password, role, termsVersion: CURRENT_TERMS_VERSION,
           })).unwrap();
           navigate("/login", {
             replace: true,
@@ -125,6 +134,7 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
   }
 
   async function continueWithGoogle() {
+    if ((signup || pendingGoogleToken) && !requireTerms()) return;
     setFormError(null);
     setNotice(null);
     setBusy(true);
@@ -132,13 +142,27 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
       if (!isFirebaseConfigured()) {
         throw new Error("Google sign-in is not configured. Set the VITE_FIREBASE_* values in the root .env file.");
       }
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
-      const credential = await signInWithPopup(getFirebaseAuth(), provider);
-      const result = await dispatch(signInWithGoogle(await credential.user.getIdToken()));
+      let idToken = pendingGoogleToken;
+      if (!idToken) {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        const credential = await signInWithPopup(getFirebaseAuth(), provider);
+        idToken = await credential.user.getIdToken();
+      }
+      const result = await dispatch(signInWithGoogle({
+        idToken,
+        termsVersion: termsAccepted ? CURRENT_TERMS_VERSION : undefined,
+      }));
       if (signInWithGoogle.fulfilled.match(result)) {
+        if ("termsAcceptanceRequired" in result.payload) {
+          setPendingGoogleToken(idToken);
+          window.alert("Please accept the Terms and Conditions to create an account.");
+          return;
+        }
+        setPendingGoogleToken(null);
         await finishSignIn(result.payload);
       } else {
+        setPendingGoogleToken(null);
         setFormError(String(result.payload ?? result.error.message ?? "Unable to sign in with Google"));
       }
     } catch (reason) {
@@ -204,10 +228,17 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
               pattern="[0-9]{6}" maxLength={6} required autoFocus />
           </label>
         )}
+        {step.mode === "credentials" && (signup || pendingGoogleToken) && (
+          <label className="terms-acceptance">
+            <input type="checkbox" aria-required="true" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} />
+            <span>I agree to the <Link to="/terms" target="_blank" rel="noopener noreferrer">Terms and Conditions</Link>.</span>
+          </label>
+        )}
         {(formError ?? error) && <p className="error-message" role="alert">{formError ?? error}</p>}
         {step.mode === "credentials" && (
           <>
-            <button className="button button-primary" type="submit" disabled={busy}>
+            <button className="button button-primary" type="submit" disabled={busy}
+              onClick={(event) => { if (signup && !termsAccepted) { event.preventDefault(); requireTerms(); } }}>
               {busy ? "Please wait…" : signup ? "Create account" : "Sign in"}
             </button>
             <div className="auth-divider">or</div>

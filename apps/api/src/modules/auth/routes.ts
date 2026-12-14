@@ -62,7 +62,7 @@ function setRefreshCookie(res: import("express").Response, token: string): void 
 
 function sendLoginResponse(
   res: import("express").Response,
-  result: Awaited<ReturnType<typeof service.login>>,
+  result: Awaited<ReturnType<typeof service.loginWithGoogle>>,
 ): void {
   if ("refreshToken" in result) {
     const { refreshToken, ...data } = result;
@@ -161,9 +161,9 @@ authRouter.post(
 authRouter.post(
   "/google",
   authRateLimit,
-  validateBody(z.object({ idToken: z.string().min(1).max(8192) })),
+  validateBody(z.object({ idToken: z.string().min(1).max(8192), termsVersion: z.string().max(80).optional() })),
   asyncHandler(async (req, res) => {
-    const result = await service.loginWithGoogle(req.body.idToken);
+    const result = await service.loginWithGoogle(req.body.idToken, req.body.termsVersion);
     sendLoginResponse(res, result);
   }),
 );

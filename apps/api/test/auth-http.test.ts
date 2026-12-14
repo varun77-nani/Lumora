@@ -47,6 +47,19 @@ test("auth endpoints are not cacheable and return fresh responses for conditiona
     });
     assert.equal(unauthenticated.status, 401);
     assert.match(unauthenticated.headers.get("cache-control") ?? "", /no-store/);
+
+    for (const termsVersion of [undefined, "outdated"]) {
+      const registration = await fetch(`http://127.0.0.1:${address.port}/api/v1/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Test Student", email: "student@example.test",
+          password: "example-password", role: "student", termsVersion,
+        }),
+      });
+      assert.equal(registration.status, 422);
+      assert.match((await registration.json() as { message: string }).message, /Terms and Conditions/);
+    }
   } finally {
     server.close();
     await once(server, "close");

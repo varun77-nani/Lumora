@@ -69,6 +69,9 @@ footer { color: var(--color-muted); font-size: 13px; }
 .form input::placeholder, .search-form input::placeholder, .filter-control input::placeholder { color: #999cab; }
 .form textarea { min-height: 86px; resize: vertical; }
 .form-note, .muted { color: var(--color-muted); font-size: 13px; line-height: 1.55; }
+.form .terms-acceptance { display: flex; align-items: flex-start; gap: 8px; line-height: 1.5; }
+.form .terms-acceptance input { width: auto; min-height: 0; margin-top: 3px; }
+.terms-acceptance a { color: var(--color-accent); text-decoration: underline; }
 .form-note a { color: var(--color-accent); font-weight: 600; }
 .error-message { color: var(--color-danger); font-size: 13px; line-height: 1.5; }
 .field-error { color: var(--color-danger); font-size: 13px; line-height: 1.45; }
@@ -2259,6 +2262,7 @@ body { background: var(--color-bg); }
 .policy-section { margin: 30px 0; }
 .policy-section h2, .cookie-preferences h2 { margin: 0 0 8px; font-size: 18px; }
 .policy-section p, .cookie-preferences p { margin: 0; color: var(--color-text); font-size: 15px; line-height: 1.75; }
+.policy-section .terms-text { white-space: pre-line; }
 .policy-related { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--color-border); }
 .cookie-preferences { display: grid; gap: 14px; justify-items: start; }
 .cookie-banner { position: fixed; right: 20px; bottom: 20px; left: 20px; z-index: 100; display: flex; align-items: center; justify-content: space-between; gap: 20px; max-width: 1050px; margin: auto; padding: 16px 18px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); box-shadow: 0 4px 18px rgba(0, 0, 0, .1); }

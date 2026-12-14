@@ -10,6 +10,7 @@ export interface UserDocument extends Document {
   roles: Role[];
   isVerified: boolean;
   status: "active" | "suspended";
+  termsAcceptance?: { version: string; acceptedAt: Date };
   refreshTokenVersion: number;
   credentialVersion: number;
   passwordResetHash?: string;
@@ -35,6 +36,11 @@ const userSchema = new Schema<UserDocument>(
     },
     isVerified: { type: Boolean, default: false },
     status: { type: String, enum: ["active", "suspended"], default: "active" },
+    termsAcceptance: {
+      type: new Schema({ version: { type: String, required: true }, acceptedAt: { type: Date, required: true } }, { _id: false }),
+      required: false,
+      select: false,
+    },
     refreshTokenVersion: { type: Number, default: 0, select: false },
     credentialVersion: { type: Number, default: 0, select: false },
     passwordResetHash: { type: String, select: false },
@@ -55,6 +61,7 @@ userSchema.set("toJSON", {
   transform: (_doc, ret) => {
     const {
       passwordHash: _passwordHash,
+      termsAcceptance: _termsAcceptance,
       refreshTokenVersion: _refreshTokenVersion,
       credentialVersion: _credentialVersion,
       passwordResetHash: _passwordResetHash,
