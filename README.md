@@ -1,280 +1,311 @@
 # Lumora
 
-Lumora is a role-based internship management platform for students, companies,
-mentors, and administrators. This repository is an active implementation of the
-project blueprint; the documented platform scope is not yet fully complete.
+Lumora brings students, companies, mentors, and administrators together in one
+place to manage internships. Students can discover opportunities and track
+their work; companies can manage applications and allocations; mentors can
+guide students and review their progress.
 
-## Architecture
+The project is under active development. Some features depend on external
+services, and it should not yet be treated as production-complete.
 
-- `apps/web`: React 18, Vite, TypeScript, Redux Toolkit, React Query, React
-  Router, Tailwind CSS, Framer Motion, and Socket.IO Client.
-- `apps/api`: TypeScript Express API, MongoDB/Mongoose, JWT authentication,
-  Socket.IO, Redis, and BullMQ.
-- `apps/ai-service`: Python FastAPI service for resume parsing, matching, and
-  skill-gap analysis.
-- `packages/shared-types`: shared TypeScript contracts.
-- `packages/shared-validation`: Zod schemas shared by the API and web app.
-- `packages/ui`: shared UI package.
-- `infra`: Docker Compose and Nginx configuration.
+## What you can do
 
-The API keeps routes, controllers/services, models, validation, and middleware
-separate by module. API routes are mounted under `/api/v1`.
+- **Students:** create a profile, upload a resume, apply for internships, submit
+  tasks, record attendance, and view feedback and certificates.
+- **Companies:** publish internships, review applications, manage allocations,
+  and assign mentors. Publishing requires company verification.
+- **Mentors:** guide assigned students, review submissions, and provide
+  evaluations.
+- **Administrators:** manage accounts, verify companies, and associate mentors
+  with companies.
 
-## Local development
+Lumora also includes role-based dashboards, notifications, chat, analytics,
+CSV application reports, resume analysis, and internship recommendations.
+New public accounts start with student access; company and mentor access must
+be requested and approved. Administrator accounts cannot be created through
+public registration.
 
-Requirements: Node.js 20+, Corepack/pnpm 9, Python 3.11+, MongoDB, and Redis.
+## Project structure
 
-1. Copy `.env.example` to `.env` and replace both JWT secret placeholders with
-   independent random values of at least 32 characters. Set the AI internal key
-   to the same value in the API and AI service. Never use the example values in
-   a deployed environment. Set `LUMORA_TOTP_ENCRYPTION_KEY` to a separate
-   random value of at least 32 characters in deployed environments.
-2. Install JavaScript dependencies: `corepack pnpm install`.
-3. Build the shared workspace packages once: `corepack pnpm build`.
-4. Start MongoDB and Redis locally, then run `corepack pnpm dev` for the web app
-   and API.
-5. In a separate PowerShell window, start the AI service:
+| Directory | Purpose |
+| --- | --- |
+| `apps/web` | React and TypeScript frontend, built with Vite |
+| `apps/api` | Express API, authentication, background jobs, and Socket.IO |
+| `apps/ai-service` | FastAPI service for resume parsing, matching, and skill gaps |
+| `packages/shared-types` | Shared TypeScript types |
+| `packages/shared-validation` | Shared Zod validation schemas |
+| `packages/ui` | Shared UI package |
+| `infra` | Nginx configuration |
 
-   ```powershell
-   Set-Location apps\ai-service
-   py -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   uvicorn app.main:app --reload --port 8000
-   ```
+The frontend uses Redux Toolkit, React Query, React Router, Tailwind CSS,
+Framer Motion, and Socket.IO Client. The API uses MongoDB through Mongoose,
+Redis, BullMQ, and JWTs. API routes are mounted under `/api/v1`.
 
-Alternatively, after configuring `.env`, use `docker compose up --build` to
-start the services defined in Compose. The API depends on MongoDB and Redis;
-AI-powered API requests also require a reachable AI service and its shared key.
+## Getting started
 
-### Creating the first administrator
+### Requirements
 
-Public registration does not allow the `admin` role. New public accounts and
-admin accounts created with this script require passwords of at least six
-characters (up to 128). The script loads the MongoDB URI from the repository-root `.env`,
-so it uses the same database as the API. With MongoDB available, provide
-`LUMORA_ADMIN_NAME`, `LUMORA_ADMIN_EMAIL`, and a unique
-`LUMORA_ADMIN_PASSWORD` in the process environment, then run:
+- Node.js 20 or later and Corepack (the repository uses pnpm 9)
+- MongoDB and Redis
+- Python 3.11 or later for the AI service
+- Docker and Docker Compose, if you prefer the container setup
+
+### 1. Configure the environment
+
+Copy [`.env.example`](.env.example) to `.env` in the repository root:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Replace the example JWT access and refresh secrets with two different random
+values of at least 32 characters. Set `LUMORA_AI_INTERNAL_API_KEY` to a
+separate random value and use the same value in the API and AI service. For a
+deployed environment, also set a separate `LUMORA_TOTP_ENCRYPTION_KEY` of at
+least 32 characters.
+
+Review the remaining settings in `.env.example` for your setup. Keep `.env`,
+service-account files, passwords, and other secrets out of Git. Do not use the
+example secret values in a deployment.
+
+### 2. Start the services
+
+**Option A: Docker Compose**
+
+With Docker running and `.env` configured, run:
+
+```powershell
+docker compose up --build
+```
+
+Compose starts the web app, API, AI service, MongoDB, and Redis. Open
+`http://localhost:5173` for the app. The API is available at
+`http://localhost:5000`, with a health check at `/health`.
+
+**Option B: Local development**
+
+Start MongoDB and Redis, then install dependencies, build the shared packages,
+and run the web app and API:
+
+```powershell
+corepack pnpm install
+corepack pnpm build
+corepack pnpm dev
+```
+
+In another PowerShell window, start the AI service from the repository root:
+
+```powershell
+Set-Location apps\ai-service
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m uvicorn app.main:app --reload --port 8000 --env-file ..\..\.env
+```
+
+The environment file supplies the AI service with the same internal API key as
+the API. Open the Vite URL printed in the terminal, normally
+`http://localhost:5173`. AI-powered features require the AI service to be
+reachable. If you change containerized source or configuration, rebuild the
+affected images; an already running image does not update automatically.
+
+### Optional service configuration
+
+| Feature | Configuration |
+| --- | --- |
+| Google sign-in | Enable the Google provider in Firebase, authorize the web domain, and set the `VITE_FIREBASE_*` values and matching `FIREBASE_PROJECT_ID`. The API also needs a Firebase service account, preferably at `apps/api/secrets/firebase-service-account.json`. Keep it out of Git. |
+| Private documents and resumes | Set `LUMORA_CLOUDINARY_URL` or the supported `CLOUDINARY_URL` value. Upload and download features require Cloudinary access. |
+| Password recovery | Set `LUMORA_SMTP_HOST`, `LUMORA_SMTP_PORT`, `LUMORA_SMTP_USER`, `LUMORA_SMTP_PASSWORD`, `LUMORA_SMTP_FROM`, and `LUMORA_FRONTEND_URL`. |
+| Local PDF OCR | Install Tesseract and set `TESSDATA_PREFIX` to its tessdata directory. The AI Docker image includes English Tesseract data. |
+
+Google sign-in requires a verified Google email. Existing Lumora accounts are
+matched by that email and retain their roles and account status. Google
+Authenticator is optional; when enabled for an account, its code is required
+at sign-in.
+
+Compose passes only the API environment variables listed in
+`docker-compose.yml`. In particular, SMTP, frontend URL, and the separate TOTP
+encryption key must be passed to the API service explicitly if needed. For
+containerized Google sign-in, provide `FIREBASE_SERVICE_ACCOUNT_JSON` securely
+or mount the service-account file; do not bake credentials into an image.
+
+### Create the first administrator
+
+Set `LUMORA_ADMIN_NAME`, `LUMORA_ADMIN_EMAIL`, and `LUMORA_ADMIN_PASSWORD` in
+your shell environment, then run:
 
 ```powershell
 corepack pnpm --filter @lumora/api admin:create
 ```
 
-The command hashes the password and creates one active, verified administrator.
-It refuses to overwrite an existing account. Use a long mixed-character
-passphrase, especially in shared or deployed environments.
+The script hashes the password and creates an active, verified administrator.
+It refuses to overwrite an existing account. Passwords must be 6–128 characters;
+use a long, unique passphrase.
 
-## Implemented workflows
+The script reads `LUMORA_MONGO_URI` from the process environment or the root
+`.env`. Make sure it points to the same database as the API. In particular,
+the default Compose API uses the `lumora_db` database, while the example local
+URI uses `lumora`.
 
-- Verified Firebase Google sign-in, which creates first-time users as students.
-  Native email/password authentication remains available through the API.
-  Optional Google Authenticator TOTP enrollment from account security settings,
-  six-digit verification on sign-ins only when enabled, Lumora JWT access
-  tokens, rotating refresh-token cookies, role authorization, rate limits, and
-  SMTP password recovery.
-- Student and company profiles; internship draft creation, company verification
-  and publishing, public search, application submission, and company review.
-- Allocation of selected applicants, company assignment of mentors to
-  allocations, administrator assignment of mentors to companies, task creation
-  and submission,
-  mentor submission reviews and feedback, attendance, and mentor/student
-  evaluations. Task submissions can include one private PDF/DOCX up to 10 MB;
-  only the submitting student and the task's assigned mentor can request its
-  10-minute download link. Storage requires Cloudinary configuration; the
-  signed link remains usable by anyone holding it until it expires. File checks
-  validate type and signatures, not malware.
-- Notifications through REST and a BullMQ worker; role-authenticated Socket.IO
-  chat and notification events. Start a one-to-one chat or select up to nine
-  contacts for a group; every pair of participants must have an eligible
-  relationship. Existing conversations with the same participants are reused.
-  Conversation participants can share private
-  PDF/DOCX attachments up to 10 MB with expiring, participant-authorized
-  download links; Cloudinary credentials are required for chat file storage.
-- Role analytics and CSV application reports.
-- Private PDF/DOCX resume upload with owner and company-application access
-  checks, asynchronous resume analysis, and expiring download links. Cloudinary
-  credentials are required to enable document storage.
-- Completion of internship allocations plus a mentor's final evaluation
-  automatically queues a private PDF certificate for student download and
-  public hash-based verification. Company/admin users can retry failed
-  generation.
-- AI service endpoints for resume parsing, internship matching, and skill-gap
-  analysis. Resume fetches are restricted to configured HTTPS hosts.
-- Role-aware web routes and initial student, company, mentor, and administrator
-  pages.
-- Administrator workflows for account suspension/reactivation, company
-  verification, and associating mentors with companies.
+## Testing and checks
 
-Run `corepack pnpm build`, `corepack pnpm typecheck`, and `corepack pnpm test`.
-Automated coverage currently includes shared Zod validation; most API workflows
-still need database-backed integration coverage.
+```powershell
+corepack pnpm typecheck
+corepack pnpm build
+corepack pnpm test
+```
 
-## Current gaps
+The workspace test command builds the JavaScript packages before running their
+tests. It does not run the Python tests. To run those with the AI service
+environment activated:
 
-This is not a production-complete platform. In particular:
+```powershell
+Set-Location apps\ai-service
+python -m unittest discover -s tests
+```
 
-- AI matching is a transparent baseline, not the full embedding-based
-  recommendation pipeline described in the blueprint.
-- Richer recommendation screens and broader company/admin
-  reporting still need implementation.
-- Email verification, production observability, and
-  end-to-end testing are not yet implemented.
+Some API integration tests need MongoDB and are skipped when their
+required URI is not set. For the internship search tests, for example:
 
-Do not treat a feature as complete solely because it appears in the blueprint;
-verify its implementation and tests before relying on it.
+```powershell
+corepack pnpm --filter @lumora/api exec tsx --test test/internship-search.test.ts
+```
 
-### Public pages and policies
+Set `LUMORA_TEST_MONGO_URI` to run the optional MongoDB-backed pagination test.
+It creates and removes a uniquely named test database. Test coverage does not
+yet replace end-to-end testing.
 
-The public website is available at `/`, with Google sign-in at `/login` and
-`/signup`. The terms are at `/terms`; draft policies are available at `/privacy` and
-`/cookies`. The existing `/cookie-preferences` route remains available directly.
-The banner records an essential-only preference in browser storage. No optional
-analytics or marketing trackers are configured by the current web application.
+## How the main features work
 
-New email/password and Google accounts require acceptance of the current terms.
-The account stores the accepted version and timestamp. Existing accounts can
-still sign in without a new acceptance; this does not enforce reacceptance after
-future terms changes. When updating the terms, update `CURRENT_TERMS_VERSION`
-in `packages/shared-types/src/index.ts` and retain prior versions as needed.
-The privacy and cookie policies remain drafts; confirm their content and obtain
-appropriate legal review before publication.
-The web app keeps its Lumora access token in memory and removes the old
-`lumora_at` local-storage entry on startup. It restores sessions through the
-HttpOnly refresh cookie. Individual-device session management has not been
-implemented. Refreshes are serialized across tabs when the Web Locks API is
-available; browsers without Web Locks can encounter concurrent refresh races.
+### Accounts and sessions
 
-### Student profile
+Users can sign in with email and password or Google. New accounts must accept
+the current Terms and Conditions; the account records the accepted version and
+time. Existing accounts can sign in without a new acceptance. Reacceptance after
+future terms changes is not currently enforced. When changing the terms, update
+`CURRENT_TERMS_VERSION` in `packages/shared-types/src/index.ts` and retain
+previous versions as needed.
 
-Students can edit their phone, location, bio, education, skills, interests,
-experience, and certifications on the profile page. Name and email remain
-account-managed. Resume upload and analysis remain separate from profile edits.
-Older profiles and string-based skill updates remain supported.
+Lumora keeps its access token in browser memory and removes the old `lumora_at`
+local-storage entry at startup. Access tokens last 15 minutes; the HttpOnly
+refresh cookie lasts seven days and is renewed on refresh. There is no separate
+inactivity timeout or individual-device session management. Refreshes are
+serialized across tabs when the Web Locks API is available; browsers without
+it can encounter concurrent refresh races.
+
+Password recovery is available through the recovery route and requires the
+SMTP settings above. Port 465 uses implicit TLS; other ports require STARTTLS.
+Set `LUMORA_FRONTEND_URL` to the trusted web origin; production requires HTTPS.
+The login page does not currently link to recovery.
+
+Eligible active password accounts can request a one-use link valid for
+30 minutes. Only its token hash is stored, and a new request invalidates the
+previous link. Password reset invalidates refresh sessions and does not change
+the account's authenticator settings. Previously issued access tokens can remain
+usable until they expire. Delivery is asynchronous and not queued; check server
+logs and SMTP delivery if a message does not arrive. Rate limits and immediate
+socket disconnects are process-local, so multi-instance deployments need shared
+rate-limit storage and a Socket.IO adapter.
+
+### Profiles, resumes, and recommendations
+
+Students can edit their profile details, education, skills, interests,
+experience, and certifications. Resume uploads and extracted information remain
+separate from manually entered profile data. Students can exclude incorrect
+extracted skills from matching; uploading a new resume clears the previous
+extraction and exclusions.
 
 Resume analysis uses private Cloudinary downloads and a BullMQ worker. The
 profile shows pending, processing, completed, or failed status, and failed
-analyses can be retried. Extracted data is separate from manually entered data;
-students can exclude incorrect extracted skills from matching. Uploading a new
-resume clears the previous extraction and exclusions. Text-based PDFs use
-PyMuPDF; image-only PDF pages use its Tesseract OCR support when available.
-The AI-service Docker image includes English Tesseract data. For local OCR,
-install Tesseract and set `TESSDATA_PREFIX` to its tessdata directory.
-The profile download passes through an authorized API endpoint, verifies the PDF
-signature and serves it using the saved filename. Cloudinary URLs remain signed
-and short-lived. Rebuild and restart the API, web and AI images after updating;
-an older running image does not acquire OCR or spaCy just because source changed.
-The profile shows safe failure reasons where available. For storage failures,
-check Cloudinary configuration and access to the stored authenticated raw asset;
-older assets retain their original Cloudinary public IDs.
+analyses can be retried. Downloads go through an authorized API endpoint and
+use short-lived signed Cloudinary links. A signed link can be used by anyone
+who has it until it expires. File checks validate type and signatures, not
+malware. For storage failures, check Cloudinary configuration and access to the
+authenticated raw asset; older uploads keep their original public IDs.
 
-By default, extraction combines rules with the locally installed spaCy English
-NER model (`LUMORA_NLP_PROVIDER=spacy`, `LUMORA_NLP_MODEL=en_core_web_sm`).
-The pinned model is installed from its official release by `pip install -r
-requirements.txt`; Compose passes these settings to the AI service. Set the
-provider to `rules` to use only the rule-based parser. No external AI API or
-paid AI service is used. If spaCy or the configured model cannot load, analysis
-falls back to rules and displays a warning. A general-purpose NER model is not a
-resume-specialized model: it only supplements entity fields, and the limited
-skill vocabulary and section rules can miss or misclassify information.
-Students should review all results. The existing confidence value reflects rule
-skill coverage, not model confidence. Unreadable PDFs fail rather than producing
-an empty successful analysis. PDFs are limited to 10 MB and 20 pages.
+Text-based PDFs use PyMuPDF, while image-only pages use Tesseract when available.
+PDFs are limited to 10 MB and 20 pages; unreadable PDFs fail instead of returning
+an empty analysis.
 
-Recommendations use current published, unexpired, unapplied listings and the
-student's completed resume analysis plus their profile. Excluded resume skills
-and common aliases are removed, while manually entered skills remain included.
-Listings are sent to the existing matching service in batches of 100; matches
-are not persisted and Refresh recomputes them independently of search filters.
-An invalid or inconsistent service response is reported as an error.
+Extraction combines rules with a local spaCy English NER model by default
+(`LUMORA_NLP_PROVIDER=spacy`, `LUMORA_NLP_MODEL=en_core_web_sm`). Set the
+provider to `rules` for rule-only extraction. If spaCy or its model cannot
+load, analysis falls back to rules and displays a warning. The general-purpose
+model and limited skill vocabulary can miss or misclassify information, so
+students should review the results. The displayed confidence reflects rule
+skill coverage, not model confidence. No external paid AI service is required.
 
-The heuristic allocates up to 40 weight to required/preferred skills, 20 to
-education, 15 to projects/experience/achievements, 10 to interests, 5 to
-certifications and 10 to location/work-arrangement preferences. Missing
-dimensions are omitted and remaining weights normalized; no comparable data
-produces a zero score. Scores are not hiring decisions. Companies can specify
-degrees, branches, minimum CGPA (10-point scale), and graduation years.
-Recognized manual degree mismatches, branch mismatches, low CGPA and graduation
-years outside the specified list exclude a role. Resume-derived education is
-unverified: a match can contribute to scoring, but a mismatch or ambiguous
-grade scale requires review and does not by itself exclude a role. When extracted
-and manual education conflict, the extracted value is used for this comparison
-without changing the profile; verify the details before applying.
-Duration and stipend preferences are not represented in matching. Existing
-resumes must be uploaded again before newly supported achievement
-extraction is available. The AI service itself runs the rule-based matcher;
-there is no separate API-side matching fallback if that service is unavailable.
+Recommendations use published, unexpired internships the student has not
+applied to, together with the student's profile and completed resume analysis.
+They are computed through the AI service in batches of 100 and are not saved;
+refreshing recomputes them. Scores are heuristic, not hiring decisions. The
+matcher considers skills, education, experience, interests, certifications,
+and location or work arrangement when comparable data is available. Duration
+and stipend preferences are not part of matching.
 
-### Password recovery
+Companies can specify degree, branch, minimum CGPA, and graduation-year
+requirements. Recognized mismatches in manually entered education can exclude
+an opportunity. Resume-derived education is unverified: mismatches or ambiguous
+grades need review and do not by themselves exclude a role. When extracted and
+manual education conflict, extracted values are used for that comparison
+without changing the profile. Re-upload older resumes to use newly supported
+achievement extraction.
 
-Set `LUMORA_SMTP_HOST`, `LUMORA_SMTP_PORT`, `LUMORA_SMTP_USER`,
-`LUMORA_SMTP_PASSWORD`, and `LUMORA_SMTP_FROM` to your SMTP provider's
-authenticated sender settings. Port 465 uses implicit TLS; other ports
-require STARTTLS. Set `LUMORA_FRONTEND_URL` to the trusted public web origin
-(HTTPS is required in production). Do not commit credentials. Requests fail
-explicitly when settings are missing; delivery failures are logged without
-recipient or token details and do not reveal whether an account exists.
+### Internships, tasks, and documents
 
-Existing active native accounts can request a 30-minute, one-use link.
-Only a token hash is stored; requesting another link invalidates the previous
-one. Resetting the password revokes access and refresh sessions, but never
-changes the authenticator: sign-in still requires Google Authenticator. If the
-authenticator is lost, contact an administrator. The rate limits and immediate
-socket disconnects are process-local; multi-instance deployments need shared
-rate-limit storage and a Socket.IO adapter for cross-instance disconnects.
-Email delivery is asynchronous and not queued; monitor server logs and SMTP
-delivery, and request a new link if necessary.
+Companies can edit their listings and delete listings that have no
+applications. Duration and stipend are optional. The public search endpoint
+filters published, unexpired internships before pagination and supports domain,
+location, skill, duration, minimum stipend, mode, text search, and sorting.
+The student interface exposes these filters.
 
-### Firebase Google sign-in
+Students can attach one private PDF or DOCX up to 10 MB to a task submission.
+Only the submitting student and assigned mentor can request its ten-minute
+download link. Chat participants can also share private PDF/DOCX attachments
+up to 10 MB. Cloudinary is required for these document features.
 
-Enable the Google provider in Firebase Authentication and add `localhost` to
-the Firebase authorized domains. Set the `VITE_FIREBASE_*` web-app values and
-matching `FIREBASE_PROJECT_ID` in the root `.env`. The API also needs a Firebase
-service account, preferably at
-`apps/api/secrets/firebase-service-account.json` (keep this file out of Git).
-Google sign-in creates a student account for a first-time user with a verified
-email. Existing accounts are matched by verified email, and their roles and
-account status are preserved. The Google flow still requires Google
-Authenticator enrollment or verification.
+Once an allocation is completed and a mentor's final evaluation exists, Lumora
+queues a PDF certificate for student download and public hash-based
+verification. Company and administrator users can retry failed generation.
 
-### In-app reminders
+### Notifications and chat
 
-The API scans for reminders at startup and approximately every minute through
-the Redis worker queue. Active students with active allocations receive a task
-reminder within 24 hours of its deadline, including promptly after a late
-assignment or deadline change, but never intentionally after the deadline.
-Submitted or reviewed tasks are excluded. A changed deadline has its own
-reminder key. Weekday attendance reminders begin at 09:00 Asia/Kolkata; a
-check-in on the current **UTC attendance date** suppresses the reminder.
-Students with multiple allocations receive at most one attendance reminder per
-UTC date. Scans recover missed reminders only while still relevant.
+The API scans for reminders at startup and roughly every minute. Active
+students with active allocations can receive task reminders within 24 hours of
+a deadline, as well as weekday attendance reminders beginning at 09:00
+Asia/Kolkata. A check-in on the current **UTC attendance date** suppresses that
+day's attendance reminder.
 
-MongoDB's unique reminder-key index prevents duplicate stored reminders across
-workers, retries and Redis restarts. The API creates this index at startup and
-requires permission to do so. Existing notifications are unaffected. Monitor
-API logs for scan, queue and worker failures. A prolonged outage can miss the
-deadline or attendance window entirely; scans are not exact-time delivery.
-Eligibility checks and notification insertion are not transactional, so a
-concurrent submission, check-in or status change can race with a reminder.
-Socket delivery is best-effort; saved notifications remain available in-app.
+A MongoDB unique index prevents duplicate stored reminders across workers and
+retries; the API needs permission to create it at startup. Reminder delivery is
+not exact-time: an outage can miss a window, and concurrent eligibility changes
+can race with insertion. Socket delivery is best-effort, while saved
+notifications remain available in the app.
 
-### Internship management and search
+Chat supports one-to-one conversations and groups of up to ten participants.
+Participants must have eligible relationships with each other, and an existing
+conversation with the same participants is reused.
 
-Companies can edit their own listings and delete listings without applications.
-Deletion is rejected when applications exist; publishing still requires company
-verification. Duration (1–36 months) and monthly stipend are optional and can
-be cleared when editing.
+### Public pages and policies
 
-The public internship endpoint filters published, unexpired listings before
-pagination. It accepts `domain` (exact and case-sensitive), `location` and
-`skill` (case-insensitive literal substrings), `durationMonths` (exact),
-`minimumStipend` (inclusive), `mode`, and `sort` (`latest` or `stipend`).
-Listings without a stipend do not match a minimum stipend filter. `search`
-matches literal substrings across title, domain, description and required skills;
-the existing `q` MongoDB text-search parameter remains supported. `page` and
-`limit` control pagination. The student page exposes these filters and pages
-through the server results.
+The public site is available at `/`, with sign-in at `/login` and registration
+at `/signup`. The terms are at `/terms`; the privacy and cookie policies at
+`/privacy` and `/cookies` remain drafts and need review before publication.
+The existing `/cookie-preferences` route is also available directly.
 
-Run the focused API tests with
-`pnpm --filter @lumora/api exec tsx --test test/internship-search.test.ts`.
-Set `LUMORA_TEST_MONGO_URI` to run the optional MongoDB-backed pagination test;
-it creates and removes a uniquely named test database.
+The cookie banner records an essential-only preference. No optional analytics
+or marketing trackers are configured in the current web application. Verify
+the services and storage practices used by your deployment before publishing
+the policies.
+
+## Current limitations
+
+- Matching is a rule-based baseline, not an embedding-based recommendation
+  system. Review results before relying on them.
+- Some recommendation screens and company/admin reporting need further work.
+- Email verification, production observability, and end-to-end testing are not
+  yet implemented.
+- Multi-instance deployments need additional shared infrastructure for
+  rate-limit state and cross-instance socket disconnects.
+
+See [MULTI_ROLE_AUTH.md](MULTI_ROLE_AUTH.md) for more about role access.
