@@ -31,20 +31,40 @@ const cookies: PolicySection[] = [
   { title: "Contact", text: contactText },
 ];
 
-function PolicyLayout({ title, children, draft = true }: { title: string; children: React.ReactNode; draft?: boolean }) {
+function PolicyLayout({ title, children, draft = true, sections }: {
+  title: string;
+  children: React.ReactNode;
+  draft?: boolean;
+  sections?: PolicySection[];
+}) {
   return (
     <div className="public-site">
       <PublicHeader />
       <main className="policy-content">
-        <p className="eyebrow">LUMORA POLICIES</p>
-        <h1>{title}</h1>
-        {draft && <p className="muted">Draft - under review.</p>}
-        {children}
-        <nav className="policy-related" aria-label="Related policies">
-          <Link to="/terms">Terms and Conditions</Link>
-          <Link to="/privacy">Privacy Policy</Link>
-          <Link to="/cookies">Cookie Policy</Link>
-        </nav>
+        <div className="policy-heading">
+          <p className="eyebrow">LUMORA POLICIES</p>
+          <h1>{title}</h1>
+          {draft && <p className="policy-draft">Draft - under review</p>}
+        </div>
+        <div className={sections ? "policy-layout" : "policy-layout policy-layout-single"}>
+          {sections && <nav className="policy-index" aria-label="On this page">
+            <p>ON THIS PAGE</p>
+            <ol>
+              {sections.map((section, index) => (
+                <li key={section.title}><a href={`#policy-section-${index + 1}`}>{section.title}</a></li>
+              ))}
+            </ol>
+          </nav>}
+          <div className="policy-document">
+            {children}
+            <nav className="policy-related" aria-label="Related policies">
+              <span>Related policies</span>
+              <Link to="/terms">Terms and Conditions</Link>
+              <Link to="/privacy">Privacy Policy</Link>
+              <Link to="/cookies">Cookie Policy</Link>
+            </nav>
+          </div>
+        </div>
       </main>
       <PublicFooter />
     </div>
@@ -55,9 +75,9 @@ export function PolicyPage({ kind }: { kind: "terms" | "privacy" | "cookies" }) 
   const sections = kind === "terms" ? terms : kind === "privacy" ? privacy : cookies;
   const title = kind === "terms" ? "Terms and Conditions" : kind === "privacy" ? "Privacy Policy" : "Cookie Policy";
   return (
-    <PolicyLayout title={title} draft={kind !== "terms"}>
-      {sections.map((section) => (
-        <section className="policy-section" key={section.title}>
+    <PolicyLayout title={title} draft={kind !== "terms"} sections={sections}>
+      {sections.map((section, index) => (
+        <section className="policy-section" id={`policy-section-${index + 1}`} key={section.title}>
           <h2>{section.title}</h2>
           <p className={kind === "terms" ? "terms-text" : undefined}>{section.text}</p>
         </section>

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import { BriefcaseBusiness, ListChecks, Users } from "lucide-react";
 import { CURRENT_TERMS_VERSION, type AuthUser } from "@lumora/shared-types";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import {
@@ -192,7 +193,7 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
               <input name="name" autoComplete="name" minLength={2} maxLength={120} required />
             </label>}
             <label>Email
-              <input name="email" type="email" autoComplete="email" maxLength={254} required />
+              <input name="email" type="email" autoComplete="email" placeholder="you@example.com" maxLength={254} required />
             </label>
             <label>Password
               <PasswordInput name="password" autoComplete={signup ? "new-password" : "current-password"}
@@ -211,6 +212,7 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
               </label>
               <p className="form-note">Passwords must be at least six characters. Company and mentor access requires approval.</p>
             </>}
+            {!signup && <Link className="auth-forgot-link" to="/forgot-password">Forgot password?</Link>}
           </>
         )}
         {isEnrollment && (
@@ -247,6 +249,7 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
               disabled={busy || !isFirebaseConfigured()}
               onClick={() => void continueWithGoogle()}
             >
+              {!busy && <span className="auth-google-mark" aria-hidden="true">G</span>}
               {busy ? "Please wait…" : "Continue with Google"}
             </button>
             {!isFirebaseConfigured() && (
@@ -302,8 +305,13 @@ export function AuthFrame({ title, subtitle, children }: {
           </a>
           <div className="auth-aside-copy">
             <p className="eyebrow">YOUR INTERNSHIP WORKSPACE</p>
-            <h2>Make every step of your journey count.</h2>
-            <p>Bring opportunities, applications, and internship progress into one clear place.</p>
+            <h2>A clearer path from opportunity to experience.</h2>
+            <p>Everything you need to move forward, together in one workspace.</p>
+            <ul className="auth-benefits">
+              <li><BriefcaseBusiness aria-hidden="true" /> Discover opportunities</li>
+              <li><ListChecks aria-hidden="true" /> Keep your work on track</li>
+              <li><Users aria-hidden="true" /> Connect with mentors</li>
+            </ul>
           </div>
         </aside>
         <section className="auth-card">
