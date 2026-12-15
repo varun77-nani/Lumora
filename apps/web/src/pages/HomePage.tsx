@@ -68,6 +68,7 @@ export function HomePage() {
             ))}
           </div>
         </section>
+        
         <section className="public-section public-steps-section" id="how-it-works">
           <p className="eyebrow">HOW IT WORKS</p>
           <h2>From application to experience</h2>

@@ -155,6 +155,9 @@ corepack pnpm build
 corepack pnpm test
 ```
 
+Automated coverage includes shared Zod validation and focused API workflow
+tests; most API workflows still need database-backed integration coverage.
+
 The workspace test command builds the JavaScript packages before running their
 tests. It does not run the Python tests. To run those with the AI service
 environment activated:
@@ -174,6 +177,17 @@ corepack pnpm --filter @lumora/api exec tsx --test test/internship-search.test.t
 Set `LUMORA_TEST_MONGO_URI` to run the optional MongoDB-backed pagination test.
 It creates and removes a uniquely named test database. Test coverage does not
 yet replace end-to-end testing.
+
+To run the authentication HTTP test on its own:
+
+```powershell
+corepack pnpm --filter @lumora/api exec tsx --test test/auth-http.test.ts
+```
+
+It starts a temporary local HTTP server and checks that auth responses are not
+cached, including when a request supplies `If-None-Match`, and that an invalid
+Bearer token receives a `401` response. This test does not connect to MongoDB
+or Redis.
 
 ## How the main features work
 
