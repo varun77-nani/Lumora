@@ -2209,4 +2209,3 @@ body { background: var(--color-bg); }
 .bar-row strong { text-align: right; color: var(--color-text); }
 .panel .data-row:first-child { padding-top: 0; }
 [data-theme="dark"] .summary-strip, [data-theme="dark"] .stat-strip, [data-theme="dark"] .panel { background: var(--color-surface); border-color: var(--color-border); }
-git add apps/web/src/styles.css

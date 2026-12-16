@@ -13,14 +13,14 @@ export function PublicHeader() {
       <Link className="brand" to="/"><LogoMark /><span>Lumora</span></Link>
       <nav className="public-nav" aria-label="Main navigation">
         <Link to="/">Home</Link>
-        <a href="/#about">About</a>
         <a href="/#features">Features</a>
         <a href="/#how-it-works">How it works</a>
-        <a href="/#contact">Contact</a>
+        <a href="/#roles">Roles</a>
+        <a href="/#about">About</a>
       </nav>
       <div className="public-actions">
         <ThemeToggle />
-        <Link to="/login" className="public-login">Log in</Link>
+        <Link to="/login" className="public-login">Sign in</Link>
         <Link to="/signup" className="button button-primary">Get started</Link>
       </div>
     </header>

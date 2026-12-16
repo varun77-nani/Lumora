@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
-import { BriefcaseBusiness, ListChecks, Users } from "lucide-react";
 import { CURRENT_TERMS_VERSION, type AuthUser } from "@lumora/shared-types";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import {
@@ -37,11 +36,18 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
   const [notice, setNotice] = useState((location.state as { notice?: string } | null)?.notice ?? null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [pendingGoogleToken, setPendingGoogleToken] = useState<string | null>(null);
+  const [signupRole, setSignupRole] = useState<"student" | "company" | "mentor">("student");
 
   useEffect(() => {
     dispatch(clearAuthError());
     setFormError(null);
   }, [dispatch, signup]);
+
+  useEffect(() => {
+    if (!signup) return;
+    const role = new URLSearchParams(location.search).get("role");
+    if (role === "company" || role === "mentor" || role === "student") setSignupRole(role);
+  }, [location.search, signup]);
 
   if (user) return <Navigate to={`/${user.role}`} replace />;
 
@@ -203,13 +209,12 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
               <label>Confirm password
                 <PasswordInput name="confirmPassword" autoComplete="new-password" minLength={6} maxLength={128} required />
               </label>
-              <label>Role
-                <select name="role" defaultValue="student">
-                  <option value="student">Student</option>
-                  <option value="company">Company</option>
-                  <option value="mentor">Mentor</option>
-                </select>
-              </label>
+              <fieldset className="auth-role-picker">
+                <legend>Role</legend>
+                <label><input type="radio" name="role" value="student" checked={signupRole === "student"} onChange={() => setSignupRole("student")} /><span>Student</span></label>
+                <label><input type="radio" name="role" value="company" checked={signupRole === "company"} onChange={() => setSignupRole("company")} /><span>Company</span></label>
+                <label><input type="radio" name="role" value="mentor" checked={signupRole === "mentor"} onChange={() => setSignupRole("mentor")} /><span>Mentor</span></label>
+              </fieldset>
               <p className="form-note">Passwords must be at least six characters. Company and mentor access requires approval.</p>
             </>}
             {!signup && <Link className="auth-forgot-link" to="/forgot-password">Forgot password?</Link>}
@@ -232,7 +237,7 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
         {step.mode === "credentials" && (signup || pendingGoogleToken) && (
           <label className="terms-acceptance">
             <input type="checkbox" aria-required="true" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} />
-            <span>I agree to the <Link to="/terms" target="_blank" rel="noopener noreferrer">Terms and Conditions</Link>.</span>
+            <span>I agree to the <Link to="/terms" target="_blank" rel="noopener noreferrer">Terms and Conditions</Link> and <Link to="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</Link>.</span>
           </label>
         )}
         {(formError ?? error) && <p className="error-message" role="alert">{formError ?? error}</p>}
@@ -294,24 +299,19 @@ export function AuthFrame({ title, subtitle, children }: {
   subtitle: string;
   children: ReactNode;
 }) {
+  const isSignup = title === "Create your account";
   return (
     <div className="public-site">
     <main className="auth-page">
-      <div className="auth-layout">
-        <aside className="auth-aside">
-          <a className="brand" href="/">
+      <div className={`auth-layout${isSignup ? " auth-layout-signup" : ""}`}>
+        <aside className="auth-aside" style={{ backgroundImage: "url('/lumora-student-workspace.jpg')" }}>
+          <a className="brand auth-aside-brand" href="/">
             <LogoMark />
             <span>Lumora</span>
           </a>
-          <div className="auth-aside-copy">
-            <p className="eyebrow">YOUR INTERNSHIP WORKSPACE</p>
-            <h2>A clearer path from opportunity to experience.</h2>
-            <p>Everything you need to move forward, together in one workspace.</p>
-            <ul className="auth-benefits">
-              <li><BriefcaseBusiness aria-hidden="true" /> Discover opportunities</li>
-              <li><ListChecks aria-hidden="true" /> Keep your work on track</li>
-              <li><Users aria-hidden="true" /> Connect with mentors</li>
-            </ul>
+          <div className="auth-aside-card">
+            <strong>{isSignup ? "Start your internship journey." : "Your internship workspace."}</strong>
+            <p>{isSignup ? "Create an account to discover opportunities and stay on track." : "Manage applications, tasks and mentor feedback in one place."}</p>
           </div>
         </aside>
         <section className="auth-card">

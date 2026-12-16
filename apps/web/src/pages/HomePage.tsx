@@ -1,7 +1,9 @@
 import { Link } from "react-router-dom";
+import { useEffect } from "react";
 import {
-  ArrowRight, BarChart3, BriefcaseBusiness, CalendarCheck, CheckSquare, ClipboardCheck,
-  FileCheck2, FileSearch, GraduationCap, ListChecks, Users,
+  ArrowRight, BarChart3, BriefcaseBusiness, CalendarCheck, CheckCircle2,
+  CheckSquare, ClipboardCheck, FileCheck2, FileSearch, GraduationCap,
+  ListChecks, Search, ShieldCheck, Users,
 } from "lucide-react";
 import { PublicFooter, PublicHeader } from "../components/PublicLayout";
 
@@ -18,70 +20,123 @@ const features = [
   { icon: BarChart3, title: "Progress tracking", text: "See an overview of your internship activity." },
 ];
 
-const steps = [
-  "Students create their profiles.",
-  "Students discover and apply for internships.",
-  "Companies review applications.",
-  "Mentors guide students.",
-  "Students complete tasks and track progress.",
-  "Companies and mentors evaluate performance.",
-];
-
 export function HomePage() {
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.querySelectorAll(".lumora-reveal").forEach((element) => element.classList.add("is-visible"));
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12 });
+    document.querySelectorAll(".lumora-reveal").forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <div className="public-site">
       <PublicHeader />
       <main>
         <section className="public-hero">
           <div>
-            <p className="eyebrow public-hero-label">YOUR INTERNSHIP WORKSPACE</p>
-            <h1>Start building <span>what’s next.</span></h1>
-            <p>Find the right opportunity, connect with mentors, and keep every step of your internship journey moving forward.</p>
+            <p className="eyebrow public-hero-label">SMART INTERNSHIP MANAGEMENT PLATFORM</p>
+            <h1>Build experience. <span>Find your direction.</span></h1>
+            <p>Discover internships, connect with mentors, manage your work and track your career progress — all in one place with Lumora.</p>
             <div className="public-hero-actions">
               <Link className="button button-primary" to="/signup">Get started <ArrowRight aria-hidden="true" /></Link>
               <a className="button button-secondary" href="#about">Explore Lumora</a>
             </div>
-            <p className="public-hero-audience"><Users size={16} aria-hidden="true" /> For students, companies and mentors</p>
           </div>
-          <div className="public-preview" aria-label="Example of the Lumora workspace">
-            <div className="public-preview-window">
-              <div className="public-preview-topbar"><span className="public-preview-dots" aria-hidden="true"><i /><i /><i /></span><span>Lumora workspace</span></div>
-              <div className="public-preview-content">
-                <div className="public-preview-heading"><div><span>YOUR WORKSPACE</span><strong>A little more clarity, every day.</strong></div><span className="public-preview-badge">Overview</span></div>
-                <div className="public-preview-row"><BriefcaseBusiness aria-hidden="true" /><div><strong>Opportunities</strong><span>Discover and apply for internships</span></div><ArrowRight aria-hidden="true" /></div>
-                <div className="public-preview-row"><ListChecks aria-hidden="true" /><div><strong>Your work</strong><span>Manage tasks and feedback</span></div><ArrowRight aria-hidden="true" /></div>
-                <div className="public-preview-row"><BarChart3 aria-hidden="true" /><div><strong>Progress</strong><span>Follow your internship journey</span></div><ArrowRight aria-hidden="true" /></div>
+          <div className="public-hero-visual" aria-label="Lumora internship workspace">
+            <img src="/lumora-student-workspace.jpg" alt="Student working at a modern internship workspace" />
+            <div className="lumora-match-preview">
+              <div className="lumora-match-heading"><span>Internship Match</span><strong>95% Match</strong></div>
+              <div className="lumora-match-body">
+                <span className="lumora-match-icon"><BriefcaseBusiness aria-hidden="true" /></span>
+                <div><strong>Software Developer Intern</strong><p>Tech Company · Hyderabad</p></div>
               </div>
+              <div className="lumora-match-meta"><span><Users aria-hidden="true" /> Remote</span><span><BarChart3 aria-hidden="true" /> 3 Months</span></div>
             </div>
-            <p className="public-preview-caption">An illustration of your Lumora workspace</p>
           </div>
         </section>
-        <section className="public-section public-about" id="about">
-          <p className="eyebrow">ABOUT LUMORA</p>
-          <h2>A clearer way to manage internships</h2>
-          <p>Lumora brings students, companies and mentors together, from finding an opportunity to tracking work and completing an internship.</p>
-        </section>
-        <section className="public-section" id="features">
-          <p className="eyebrow">FEATURES</p>
-          <h2>Everything you need to move forward.</h2>
-          <p className="public-section-intro">Thoughtful tools for every stage, from your first application to your final milestone.</p>
+
+        <section className="public-section public-why lumora-reveal" id="features">
+          <div className="lumora-section-heading">
+            <p className="eyebrow">WHY LUMORA?</p>
+            <h2>Features</h2>
+          </div>
+          <p className="lumora-section-copy">Thoughtful tools for every stage, from your first application to your final milestone.</p>
           <div className="public-feature-grid">
             {features.map(({ icon: FeatureIcon, title, text }) => (
               <article className="public-feature" key={title}>
-                <FeatureIcon size={20} aria-hidden="true" />
+                <span className="public-feature-icon"><FeatureIcon aria-hidden="true" /></span>
                 <h3>{title}</h3>
                 <p>{text}</p>
               </article>
             ))}
           </div>
         </section>
-        
-        <section className="public-section public-steps-section" id="how-it-works">
+
+        <section className="public-section public-how lumora-reveal" id="how-it-works">
           <p className="eyebrow">HOW IT WORKS</p>
-          <h2>From application to experience</h2>
-          <ol className="public-steps">
-            {steps.map((step, index) => <li key={step}><span>{index + 1}</span>{step}</li>)}
-          </ol>
+          <h2>From your first step to real experience.</h2>
+          <div className="lumora-workflow">
+            {[
+              { icon: Users, title: "Create Account", text: "Join Lumora and complete your profile." },
+              { icon: Search, title: "Find or Post Internships", text: "Discover opportunities or publish open roles." },
+              { icon: ClipboardCheck, title: "Collaborate and Work", text: "Apply, communicate and complete assigned tasks." },
+              { icon: GraduationCap, title: "Track and Get Evaluated", text: "Track progress and receive mentor evaluations." },
+            ].map(({ icon: StepIcon, title, text }, index) => (
+              <article className="lumora-workflow-step" key={title}>
+                <span className="lumora-workflow-icon"><StepIcon aria-hidden="true" /></span>
+                {index < 3 && <span className="lumora-workflow-arrow" aria-hidden="true"><ArrowRight /></span>}
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="public-section public-roles lumora-reveal" id="roles">
+          <h2>Built for Every Role</h2>
+          <p className="public-section-intro">Designed for every part of the internship journey.</p>
+          <div className="lumora-role-grid">
+            {[
+              { icon: GraduationCap, title: "Students", text: "Build your profile, find opportunities, submit work and earn certificates.", link: "Explore Student Tools", role: "student" },
+              { icon: BriefcaseBusiness, title: "Companies", text: "Post internships, manage applications and evaluate candidate progress.", link: "Explore Company Tools", role: "company" },
+              { icon: Users, title: "Mentors", text: "Guide students, assign tasks and provide timely feedback.", link: "Explore Mentor Tools", role: "mentor" },
+              { icon: ShieldCheck, title: "Admins", text: "Manage users, approvals and platform operations with clarity.", link: "Explore Admin Tools", role: "admin" },
+            ].map(({ icon: RoleIcon, title, text, link, role }) => (
+              <article className="lumora-role-card" key={title}>
+                <span className="lumora-role-icon"><RoleIcon aria-hidden="true" /></span>
+                <h3>{title}</h3>
+                <p>{text}</p>
+                <Link to={`/signup?role=${role}`}>{link} <ArrowRight aria-hidden="true" /></Link>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="public-section public-progress lumora-reveal" id="about">
+          <div className="lumora-progress-copy">
+            <p className="eyebrow">MY INTERNSHIP</p>
+            <h2>Track Your Progress</h2>
+            <p>Stay on top of every internship task, attendance record, submission and evaluation with one focused dashboard.</p>
+          </div>
+          <div className="lumora-progress-card">
+            <div className="lumora-progress-ring"><strong>72%</strong></div>
+            <div className="lumora-progress-list">
+              <span><CheckCircle2 aria-hidden="true" /> Complete project setup</span>
+              <span><CheckCircle2 aria-hidden="true" /> Internship tasks</span>
+              <span><CheckCircle2 aria-hidden="true" /> Attendance tracker</span>
+              <span><CheckCircle2 aria-hidden="true" /> Submit final report</span>
+            </div>
+          </div>
         </section>
         <section className="public-cta">
           <div>
