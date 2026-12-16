@@ -290,7 +290,6 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
           <p>{signup ? "Already have an account? " : "New to Lumora? "}
             <Link to={signup ? "/login" : "/signup"}>{signup ? "Sign in" : "Create an account"}</Link>
           </p>
-          <Link className="auth-back-home" to="/"><span aria-hidden="true">←</span> Back to Home</Link>
         </div>
       )}
     </AuthFrame>
