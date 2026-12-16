@@ -13,7 +13,6 @@ import {
   type TwoFactorChallenge,
 } from "../features/auth/authSlice";
 import { LogoMark } from "../components/LogoMark";
-import { ThemeToggle } from "../components/ThemeToggle";
 import { PasswordInput } from "../components/PasswordInput";
 import { apiRequest } from "../lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "../lib/firebase";
@@ -317,7 +316,6 @@ export function AuthFrame({ title, subtitle, children }: {
             </div>
           </aside>
           <section className="auth-card">
-            <div className="auth-theme"><ThemeToggle /></div>
             <a className="brand auth-mobile-brand" href="/">
               <LogoMark />
               <span>Lumora</span>
