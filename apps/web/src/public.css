@@ -75,10 +75,9 @@
 .public-how-copy .public-section-intro { margin-bottom: 24px; }
 .public-about { border-top: 1px solid var(--color-border); }
 .public-about > p:last-child, .public-section-intro { max-width: 680px; color: var(--color-muted); font-size: 15px; line-height: 1.75; }
-.public-feature-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 34px; }
+.public-feature-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-top: 28px; }
 .public-feature { min-width: 0; min-height: 185px; padding: 24px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-surface); }
-.public-feature:nth-last-child(-n+2) { grid-column: span 2; }
-.public-feature svg { width: 42px; height: 42px; padding: 10px; border-radius: 11px; background: var(--color-accent-soft); color: var(--color-accent); }
+.public-feature-icon svg { width: 19px; height: 19px; padding: 0; border-radius: 0; background: transparent; color: #5144c5; stroke-width: 2; }
 .public-feature h3 { margin: 20px 0 8px; font-size: 15px; letter-spacing: -.01em; }
 .public-feature p { max-width: 340px; margin: 0; color: var(--color-muted); font-size: 13px; line-height: 1.65; }
 .public-steps-section { padding-bottom: 80px; }
@@ -169,8 +168,7 @@
 @media (max-width: 1000px) {
   .public-header { flex-wrap: wrap; }
   .public-nav { order: 3; width: 100%; gap: 18px; }
-  .public-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .public-feature:nth-last-child(-n+2) { grid-column: auto; }
+  .public-feature-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .public-hero { gap: 35px; padding-top: 72px; padding-bottom: 80px; }
   .public-how { grid-template-columns: minmax(0, 1fr) minmax(320px, .9fr); gap: 35px; }
 }
@@ -368,12 +366,12 @@ html { scroll-behavior: smooth; }
 }
 .public-feature-grid {
   grid-column: 1 / -1;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
   margin-top: 28px;
 }
 .public-feature {
-  min-height: 150px;
+  min-height: 132px;
   padding: 18px;
   border-radius: 9px;
   box-shadow: 0 8px 24px rgba(39, 42, 70, .035);
@@ -395,10 +393,18 @@ html { scroll-behavior: smooth; }
   background: #f1effb;
   color: #6452d9;
 }
-.public-feature-icon svg,
+.public-feature-icon svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  background: transparent;
+  color: #5144c5;
+  stroke-width: 2;
+}
 .lumora-role-icon svg,
 .lumora-workflow-icon svg { width: 18px; height: 18px; }
-.public-feature h3 { margin: 14px 0 7px; font-size: 13px; }
+.public-feature h3 { margin: 12px 0 6px; font-size: 13px; }
 .public-feature p { font-size: 11px; line-height: 1.55; }
 .public-how {
   display: block;
@@ -553,7 +559,7 @@ html { scroll-behavior: smooth; }
 }
 .public-site .auth-card h1 { margin-top: 10px; font-size: 29px; }
 .public-site .auth-card > .muted { color: #7a7f90; }
-.public-site .auth-card .form { gap: 13px; margin-top: 22px; }
+.public-site .auth-card .form { gap: 11px; margin-top: 18px; }
 .public-site .auth-card .form label { color: #45495a; }
 .public-site .auth-card .form input:not([type="checkbox"]):not([type="radio"]),
 .public-site .auth-card .form select {
@@ -607,7 +613,8 @@ html { scroll-behavior: smooth; }
   .public-nav { order: 0; width: auto; }
   .public-hero { grid-template-columns: minmax(0, 1fr) minmax(360px, .78fr); gap: 30px; }
   .lumora-match-preview { right: 10px; }
-  .public-feature-grid, .lumora-role-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .public-feature-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lumora-role-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .public-progress { gap: 30px; }
   .public-site .auth-layout { grid-template-columns: minmax(0, 1fr) minmax(380px, .9fr); }
 }
@@ -639,7 +646,8 @@ html { scroll-behavior: smooth; }
   .public-section { padding: 44px 20px; }
   .public-why { grid-template-columns: 1fr; }
   .lumora-section-copy { justify-self: start; margin-top: 12px; }
-  .public-feature-grid, .lumora-role-grid { grid-template-columns: 1fr; }
+  .public-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lumora-role-grid { grid-template-columns: 1fr; }
   .public-feature { min-height: 0; }
   .lumora-workflow { grid-template-columns: 1fr 1fr; gap: 28px 12px; }
   .lumora-workflow-arrow { display: none; }
@@ -670,3 +678,53 @@ html { scroll-behavior: smooth; }
     transition: none;
   }
 }
+
+[data-theme="dark"] .public-site { background: var(--color-bg); color: var(--color-text); }
+[data-theme="dark"] .public-header { border-color: var(--color-border); background: var(--color-bg); }
+[data-theme="dark"] .public-nav a,
+[data-theme="dark"] .public-login,
+[data-theme="dark"] .public-hero h1,
+[data-theme="dark"] .public-section h2,
+[data-theme="dark"] .public-feature h3,
+[data-theme="dark"] .lumora-role-card h3,
+[data-theme="dark"] .lumora-workflow-step h3 { color: var(--color-text); }
+[data-theme="dark"] .public-hero-label { background: #29263e; color: #d3ceff; }
+[data-theme="dark"] .public-hero-label::before { background: #b9afff; }
+[data-theme="dark"] .public-hero > div > p:not(.eyebrow),
+[data-theme="dark"] .lumora-section-copy,
+[data-theme="dark"] .public-feature p,
+[data-theme="dark"] .lumora-workflow-step p,
+[data-theme="dark"] .lumora-role-card p,
+[data-theme="dark"] .lumora-progress-copy > p:last-child,
+[data-theme="dark"] .lumora-progress-list span { color: var(--color-muted); }
+[data-theme="dark"] .public-why,
+[data-theme="dark"] .public-how,
+[data-theme="dark"] .public-roles,
+[data-theme="dark"] .public-footer { border-color: var(--color-border); }
+[data-theme="dark"] .public-footer { background: var(--color-bg); }
+[data-theme="dark"] .public-feature-icon,
+[data-theme="dark"] .lumora-role-icon,
+[data-theme="dark"] .lumora-workflow-icon,
+[data-theme="dark"] .lumora-match-icon { background: #323052; color: #d3ceff; }
+[data-theme="dark"] .public-feature-icon svg { color: #d3ceff; }
+[data-theme="dark"] .lumora-role-card,
+[data-theme="dark"] .public-progress,
+[data-theme="dark"] .lumora-progress-card,
+[data-theme="dark"] .lumora-match-preview { border-color: var(--color-border); background: var(--color-surface); }
+[data-theme="dark"] .lumora-match-heading,
+[data-theme="dark"] .lumora-match-body strong { color: var(--color-text); }
+[data-theme="dark"] .lumora-match-body p,
+[data-theme="dark"] .lumora-match-meta { color: var(--color-muted); }
+[data-theme="dark"] .lumora-progress-ring {
+  background: radial-gradient(circle at center, var(--color-surface) 58%, transparent 59%), conic-gradient(var(--color-accent) 72%, var(--color-border) 72%);
+}
+[data-theme="dark"] .public-site .auth-card .form label,
+[data-theme="dark"] .auth-role-picker legend { color: var(--color-text); }
+[data-theme="dark"] .public-site .auth-card .form input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="dark"] .public-site .auth-card .form select {
+  border-color: var(--color-border);
+  background: #151a28;
+  color: var(--color-text);
+}
+[data-theme="dark"] .auth-role-picker span { border-color: var(--color-border); color: var(--color-muted); }
+[data-theme="dark"] .auth-role-picker input:checked + span { border-color: #9286f5; background: #323052; color: #d3ceff; }
