@@ -15,7 +15,6 @@ import {
 import { LogoMark } from "../components/LogoMark";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { PasswordInput } from "../components/PasswordInput";
-import { PublicFooter } from "../components/PublicLayout";
 import { apiRequest } from "../lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "../lib/firebase";
 import type { ReactNode } from "react";
@@ -302,31 +301,30 @@ export function AuthFrame({ title, subtitle, children }: {
   const isSignup = title === "Create your account";
   return (
     <div className="public-site">
-    <main className="auth-page">
-      <div className={`auth-layout${isSignup ? " auth-layout-signup" : ""}`}>
-        <aside className="auth-aside" style={{ backgroundImage: "url('/lumora-student-workspace.jpg')" }}>
-          <a className="brand auth-aside-brand" href="/">
-            <LogoMark />
-            <span>Lumora</span>
-          </a>
-          <div className="auth-aside-card">
-            <strong>{isSignup ? "Start your internship journey." : "Your internship workspace."}</strong>
-            <p>{isSignup ? "Create an account to discover opportunities and stay on track." : "Manage applications, tasks and mentor feedback in one place."}</p>
-          </div>
-        </aside>
-        <section className="auth-card">
-          <div className="auth-theme"><ThemeToggle /></div>
-          <a className="brand auth-mobile-brand" href="/">
-            <LogoMark />
-            <span>Lumora</span>
-          </a>
-          <h1>{title}</h1>
-          <p className="muted">{subtitle}</p>
-          {children}
-        </section>
-      </div>
-    </main>
-    <PublicFooter />
+      <main className="auth-page">
+        <div className={`auth-layout${isSignup ? " auth-layout-signup" : ""}`}>
+          <aside className="auth-aside" style={{ backgroundImage: "url('/lumora-student-workspace.jpg')" }}>
+            <a className="brand auth-aside-brand" href="/">
+              <LogoMark />
+              <span>Lumora</span>
+            </a>
+            <div className="auth-aside-card">
+              <strong>{isSignup ? "Start your internship journey." : "Your internship workspace."}</strong>
+              <p>{isSignup ? "Create an account to discover opportunities and stay on track." : "Manage applications, tasks and mentor feedback in one place."}</p>
+            </div>
+          </aside>
+          <section className="auth-card">
+            <div className="auth-theme"><ThemeToggle /></div>
+            <a className="brand auth-mobile-brand" href="/">
+              <LogoMark />
+              <span>Lumora</span>
+            </a>
+            <h1>{title}</h1>
+            <p className="muted">{subtitle}</p>
+            {children}
+          </section>
+        </div>
+      </main>
     </div>
   );
 }
