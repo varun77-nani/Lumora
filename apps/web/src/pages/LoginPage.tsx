@@ -282,11 +282,15 @@ export function LoginPage({ signup = false }: { signup?: boolean }) {
       </form>
       {step.mode === "credentials" && (
         <div className="auth-public-links">
-          {signup && <p className="muted">New accounts start with student access. You can request company or mentor access from your settings.</p>}
-          <p className="muted">Read our <Link to="/terms">Terms and Conditions</Link> and <Link to="/privacy">Privacy Policy</Link>.</p>
-          <p className="muted">{signup ? "Already have an account? " : "New to Lumora? "}
-            <Link to={signup ? "/login" : "/signup"}>{signup ? "Log in" : "Create an account"}</Link>
+          <p className="muted auth-policy-links">Read our <Link to="/terms">Terms and Conditions</Link> and <Link to="/privacy">Privacy Policy</Link>.</p>
+        </div>
+      )}
+      {step.mode === "credentials" && (
+        <div className="auth-account-footer">
+          <p>{signup ? "Already have an account? " : "New to Lumora? "}
+            <Link to={signup ? "/login" : "/signup"}>{signup ? "Sign in" : "Create an account"}</Link>
           </p>
+          <Link className="auth-back-home" to="/"><span aria-hidden="true">←</span> Back to Home</Link>
         </div>
       )}
     </AuthFrame>

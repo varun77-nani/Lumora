@@ -684,7 +684,6 @@ html { scroll-behavior: smooth; }
   }
 }
 
-<<<<<<< HEAD
 [data-theme="dark"] .public-site { background: var(--color-bg); color: var(--color-text); }
 [data-theme="dark"] .public-header { border-color: var(--color-border); background: var(--color-bg); }
 [data-theme="dark"] .public-nav a,
@@ -734,7 +733,6 @@ html { scroll-behavior: smooth; }
 }
 [data-theme="dark"] .auth-role-picker span { border-color: var(--color-border); color: var(--color-muted); }
 [data-theme="dark"] .auth-role-picker input:checked + span { border-color: #9286f5; background: #323052; color: #d3ceff; }
-=======
 .public-site:has(.auth-page) {
   height: 100vh;
   overflow: hidden;
@@ -766,6 +764,51 @@ html { scroll-behavior: smooth; }
 .public-site .auth-card .form-note {
   display: none;
 }
+.auth-account-footer {
+  display: grid;
+  flex: 0 0 auto;
+  justify-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #edf0f5;
+  text-align: center;
+  font-family: Inter, ui-rounded, "Segoe UI", sans-serif;
+}
+.auth-account-footer p {
+  margin: 0;
+  color: #74798a;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.auth-account-footer p a {
+  color: #6452d9;
+  font-weight: 700;
+  text-decoration: none;
+}
+.auth-account-footer p a:hover {
+  text-decoration: underline;
+}
+.auth-back-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #6452d9;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.auth-back-home span {
+  font-size: 17px;
+  transition: transform .18s ease;
+}
+.auth-back-home:hover span {
+  transform: translateX(-3px);
+}
+.auth-policy-links {
+  display: none;
+}
 .public-site .auth-card .auth-public-links {
   margin-top: 10px;
 }
@@ -783,6 +826,24 @@ html { scroll-behavior: smooth; }
 .auth-layout-signup .auth-card .form {
   gap: 9px;
   margin-top: 12px;
+}
+.auth-layout-signup .auth-card .form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.auth-layout-signup .auth-card .form label,
+.auth-layout-signup .auth-role-picker,
+.auth-layout-signup .auth-card .terms-acceptance,
+.auth-layout-signup .auth-card .button,
+.auth-layout-signup .auth-card .auth-divider,
+.auth-layout-signup .auth-card .error-message,
+.auth-layout-signup .auth-card .success-message {
+  grid-column: 1 / -1;
+}
+.auth-layout-signup .auth-card .form label:nth-of-type(1),
+.auth-layout-signup .auth-card .form label:nth-of-type(2),
+.auth-layout-signup .auth-card .form label:nth-of-type(3),
+.auth-layout-signup .auth-card .form label:nth-of-type(4) {
+  grid-column: auto;
 }
 .auth-layout-signup .auth-card .form label,
 .auth-layout-signup .auth-role-picker legend {
@@ -807,7 +868,7 @@ html { scroll-behavior: smooth; }
   min-height: 42px;
 }
 .auth-layout-signup .auth-public-links {
-  display: none;
+  display: block;
 }
 .auth-layout-signup .auth-card .form-note {
   margin: 0;
@@ -921,4 +982,3 @@ html { scroll-behavior: smooth; }
     display: block;
   }
 }
->>>>>>> f021270 (Update latest changes)
